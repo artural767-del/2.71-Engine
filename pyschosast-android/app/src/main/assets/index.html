@@ -296,23 +296,44 @@ function applyKeys(k){
 }
 function setKeys(k){ // change the key count: opponent lane i stays, player lane i moves to NK+i, lanes that no longer exist are dropped
   k=Math.max(1,Math.min(32,Math.round(+k)||4));if(k===NK)return;
-  const ok=NK,nt=[],nh=[];for(let l=0;l<2*k;l++){nt.push(new Float64Array(0));nh.push([])}
-  for(let l=0;l<2*ok;l++){const pl=l>=ok,i=pl?l-ok:l;if(i>=k||!ED.t[l])continue;const nl=(pl?k:0)+i;nt[nl]=ED.t[l];nh[nl]=ED.h[l]}
-  ED.t=nt;ED.h=nh;ED.ver++;applyKeys(k);
+  const ok=NK,nt=[],nh=[],nr=[];for(let l=0;l<2*k;l++){nt.push(new Float64Array(0));nh.push([]);nr.push([])}
+  for(let l=0;l<2*ok;l++){const pl=l>=ok,i=pl?l-ok:l;if(i>=k||!ED.t[l])continue;const nl=(pl?k:0)+i;nt[nl]=ED.t[l];nh[nl]=ED.h[l];nr[nl]=ED.r[l]||[]}
+  ED.t=nt;ED.h=nh;ED.r=nr;ED.ver++;applyKeys(k);
 }
 const chart={name:"Test Song",bpm:150,steps:384};
-const ED={t:[],h:[],ver:0};
+const ED={t:[],h:[],r:[],ver:0};
 applyKeys(NK);
 const lb=(a,x,lo)=>{lo=lo||0;let h=a.length;while(lo<h){const m=(lo+h)>>1;if(a[m]<x)lo=m+1;else h=m}return lo}; // first index with a[i]>=x
+/* ---------- runs: spam stored as a formula, so 100M notes cost a few hundred bytes ----------
+   A run is {s0,d,i0,i1,...}: candidate note i (i0<=i<i1) sits at step s0+i*d.
+   mode 0: the notes of this lane are the i with i%m===c (jack, trill, stairs, chord).
+   mode 1: the notes of this lane are the i whose hash picks sel out of nk lanes (random spam).
+   Nothing per note is ever stored; the editor, the bot and the renderer walk the formula. */
+const hsh=(seed,i)=>{let x=(i^seed)>>>0;x=Math.imul(x^(x>>>16),0x45d09d2b);x=Math.imul(x^(x>>>16),0x45d09d2b);return(x^(x>>>16))>>>0};
+const hl=(sd,i,nk)=>hsh(sd,i)*nk/4294967296|0; // which of nk lanes note i belongs to
+function runNext(r,i,lim){ // first member index >= i (and < lim, default i1), or -1
+  if(i<r.i0)i=r.i0;const e=lim===undefined||lim>r.i1?r.i1:lim;
+  if(r.mode===0){i+=((r.c-i)%r.m+r.m)%r.m;return i<e?i:-1}
+  const nk=r.nk,sd=r.seed,sel=r.sel;while(i<e){if(hl(sd,i,nk)===sel)return i;i++}return -1}
+function runCntRange(r,a,b){ // members in [a,b)
+  if(a<r.i0)a=r.i0;if(b>r.i1)b=r.i1;if(a>=b)return 0;
+  if(r.mode===0){const f=runNext(r,a,b);return f<0?0:Math.floor((b-1-f)/r.m)+1}
+  let n=0;const nk=r.nk,sd=r.seed,sel=r.sel;for(let i=a;i<b;i++)if(hl(sd,i,nk)===sel)n++;return n}
+function runCnt(r){if(r.mode===0||r.cnt>=0)return r.mode===0?runCntRange(r,r.i0,r.i1):r.cnt;return r.cnt=runCntRange(r,r.i0,r.i1)}
+const runT=(r,i)=>r.s0+i*r.d,runMk=(r,i0,i1)=>({...r,i0,i1,cnt:-1});
+function runEach(r,fn){for(let i=runNext(r,r.i0);i>=0;i=runNext(r,i+1))fn(runT(r,i))}
+let RUNGID=0;
+function runsTotal(){let n=0;for(let l=0;l<ED.r.length;l++)for(const r of ED.r[l])n+=runCnt(r);return n}
 function edLoad(list){
   const taps=Array.from({length:NL},()=>[]),hs=Array.from({length:NL},()=>[]);
   for(const n of list){const l=n[1]|0,t=+n[0],len=+n[2]||0;if(!(l>=0&&l<NL)||!(t>=0))continue;if(len>0)hs[l].push([t,len]);else taps[l].push(t)}
+  ED.r=Array.from({length:NL},()=>[]);
   for(let l=0;l<NL;l++){ED.t[l]=Float64Array.from(taps[l]).sort();ED.h[l]=hs[l].sort((a,b)=>a[0]-b[0])}
   ED.ver++;
 }
 function setChart(c){if(+c.keys>=1&&+c.keys<=32&&(+c.keys|0)!==NK)applyKeys(+c.keys|0);chart.name=String(c.name||"Untitled");chart.bpm=clamp(+c.bpm||150,40,300);chart.steps=clamp(Math.round(+c.steps)||16,16,1e6);edLoad(c.notes||[])}
-function edCount(){let n=0;for(let l=0;l<NL;l++)n+=ED.t[l].length+ED.h[l].length;return n}
-function chartData(){const notes=[];for(let l=0;l<NL;l++){for(const t of ED.t[l])notes.push([t,l,0]);for(const h of ED.h[l])notes.push([h[0],l,h[1]])}
+function edCount(){let n=0;for(let l=0;l<NL;l++)n+=ED.t[l].length+ED.h[l].length;return n+runsTotal()}
+function chartData(){const notes=[];for(let l=0;l<NL;l++){for(const t of ED.t[l])notes.push([t,l,0]);for(const h of ED.h[l])notes.push([h[0],l,h[1]]);for(const r of ED.r[l])runEach(r,t=>notes.push([t,l,0]))}
   notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);return{name:chart.name,bpm:chart.bpm,steps:chart.steps,keys:NK,notes}}
 {const c=lsGet("pyschosast.chart");setChart(validChart(c)?c:genChart())}
 const stepMs=()=>15000/chart.bpm;
@@ -367,9 +388,20 @@ function buildLanes(list){
   return {T,L,St,last};
 }
 function lanesFromEd(sm){ // chart editor store -> game lanes (taps and holds merged by time)
-  const T=[],L=[],St=[];let last=0;
+  const T=[],L=[],St=[],V=[];let last=0;
+  const virt=runsTotal()>MAT_MAX; // too many run notes to turn into arrays: the bot walks the formulas instead
   for(let l=0;l<NL;l++){
-    const a=ED.t[l],hs=ED.h[l],n=a.length+hs.length,tt=new Float64Array(n);
+    let a=ED.t[l];const hs=ED.h[l];
+    if(ED.r[l].length){
+      if(virt){for(const r of ED.r[l]){const e=runT(r,r.i1-1)*sm;if(e>last)last=e;V.push({l,s0:r.s0*sm,d:r.d*sm,i0:r.i0,i1:r.i1,mode:r.mode,m:r.m,c:r.c,seed:r.seed,nk:r.nk,sel:r.sel,cur:r.i0})}}
+      else{ // few enough: expand the runs into the normal sorted array (a human can play these)
+        let extra=0;for(const r of ED.r[l])extra+=runCnt(r);
+        const b=new Float64Array(a.length+extra);b.set(a);let k=a.length;
+        for(const r of ED.r[l])for(let i=runNext(r,r.i0);i>=0;i=runNext(r,i+1))b[k++]=runT(r,i);
+        a=b.sort();
+      }
+    }
+    const n=a.length+hs.length,tt=new Float64Array(n);
     if(!hs.length){ // taps only (the 20M NPS case): one tight loop, and the hold lengths are one shared zero array
       for(let i=0;i<n;i++)tt[i]=a[i]*sm;
       if(n&&tt[n-1]>last)last=tt[n-1];
@@ -384,8 +416,9 @@ function lanesFromEd(sm){ // chart editor store -> game lanes (taps and holds me
     }
     T.push(tt);L.push(ll);St.push(new Uint8Array(n));
   }
-  return {T,L,St,last};
+  return {T,L,St,last,V:V.length?V:null};
 }
+const MAT_MAX=4e6;
 function startGame(fromEd,forceBot,custom,render){
   ac();if(!render)newMaster();
   const bpm=custom?custom.bpm:chart.bpm,bm=60000/bpm,sm=bm/4;
@@ -396,11 +429,12 @@ function startGame(fromEd,forceBot,custom,render){
   else ln=lanesFromEd(sm);
   const pos0=-bm*4;
   Object.assign(G,{on:true,paused:false,fromEd:!!fromEd,forceBot:!!forceBot,ended:false,dead:false,custom:custom||null,render:!!render,virt:render?-bm*4:null,bpm,name:custom?custom.name:chart.name,vg:null,
-    T:ln.T,L:ln.L,St:ln.St,lastEnd:ln.last,head:new Int32Array(NL),dstart:new Int32Array(NL),hold:new Int32Array(NL).fill(-1),
+    T:ln.T,L:ln.L,St:ln.St,V:ln.V||null,VL:null,lastEnd:ln.last,head:new Int32Array(NL),dstart:new Int32Array(NL),hold:new Int32Array(NL).fill(-1),
     curLag:Float64Array.from({length:NL},()=>Math.random()*S.botLag),bk:new Int32Array(20),bkLast:Math.floor(pos0/50),nps:0,npsMax:0,
     score:0,miss:0,combo:0,maxCombo:0,health:1,hits:{sick:0,good:0,bad:0,shit:0},accSum:0,accN:0,
     pos:pos0,beat:-99,zoom:0,icon:0,sine:0,pop:{txt:"",c:"#fff",y:330,life:0,combo:0},pp:[4,4],pt:[0,0],glow:Array(NL).fill(0),press:new Array(NK).fill(0),keys:new Array(NK).fill(false),
-    bot:S.botplay||!!forceBot,usedBot:S.botplay||!!forceBot,start:AC.currentTime+bm*4/1000});
+    bot:S.botplay||!!forceBot||!!ln.V,usedBot:S.botplay||!!forceBot||!!ln.V,start:AC.currentTime+bm*4/1000});
+  if(G.V){G.VL=Array.from({length:NL},()=>[]);for(const r of G.V)G.VL[r.l].push(r);G.vlag=Math.random()*S.botLag}
   G.sch=render?null:{start:G.start,next:0};
   if(custom&&!render){ // real song audio replaces the synth backing track (no audio = silent, used by the stress test)
     G.sch=null;
@@ -435,6 +469,33 @@ function press(l){
 }
 function release(l){G.keys[l]=false;G.press[l]=0}
 
+const VGRP=new Map();
+function virtStep(pos){ // run notes (more than fit in arrays): count what passed this frame from the formulas, score them in bulk
+  const bl=Math.max(1,S.botLag);G.vlag=Math.random()*bl;VGRP.clear();
+  const pc=new Float64Array(NL);
+  for(const r of G.V){
+    if(r.cur>=r.i1)continue;
+    const lim=Math.min(r.i1,Math.floor((pos-(r.l>=NK?G.vlag:0)-r.s0)/r.d)+1);if(lim<=r.cur)continue;
+    let c;
+    if(r.mode===0)c=runCntRange(r,r.cur,lim);
+    else{const key=r.seed+"|"+r.nk+"|"+r.s0+"|"+r.d+"|"+r.cur+"|"+lim+"|"+(r.l>=NK);let g=VGRP.get(key);
+      if(!g){g=new Float64Array(r.nk);for(let i=r.cur;i<lim;i++)g[hl(r.seed,i,r.nk)]++;VGRP.set(key,g)}c=g[r.sel]}
+    r.cur=lim;pc[r.l]+=c;
+  }
+  const nb=Math.floor(pos/50);
+  for(let l=0;l<NL;l++){const c=pc[l];if(!c)continue;
+    G.glow[l]=.15;
+    if(l<NK){G.pp[0]=l%4;G.pt[0]=.32;continue}
+    const fS=Math.min(1,45/bl),fG=Math.min(1,90/bl)-fS,fB=Math.min(1,135/bl)-fS-fG;
+    const hs=Math.round(c*fS),hg=Math.round(c*fG),hb=Math.round(c*fB),hx=Math.max(0,c-hs-hg-hb),cc=hs+hg+hb+hx;
+    const H=G.hits;H.sick+=hs;H.good+=hg;H.bad+=hb;H.shit+=hx;
+    G.score+=hs*350+hg*200+hb*100+hx*50;G.accSum+=hs+hg*.67+hb*.34+hx*.1;G.accN+=cc;
+    G.combo+=cc;if(G.combo>G.maxCombo)G.maxCombo=G.combo;G.health=Math.min(2,G.health+hs*.03+hg*.02+hb*.01-hx*.01);
+    G.bk[((nb%20)+20)%20]+=cc;G.pp[1]=(l-NK)%4;G.pt[1]=.32;
+    const p=G.pop,r2=hs?"sick":hg?"good":hb?"bad":"shit";p.txt=RTXT[r2];p.c=RCOL[r2];p.y=330;p.life=.6;p.combo=G.combo;
+    if(!G.custom&&!G.render)leadTone(l);if(G.vg)G.vg.gain.value=1;
+  }
+}
 function update(dt){
   const pos=G.pos=G.virt!==null?G.virt:(AC.currentTime-G.start)*1000,bm=60000/G.bpm;
   if(G.sch)runSched(G.sch,pos);
@@ -445,6 +506,7 @@ function update(dt){
   // NPS: 20 buckets of 50ms = the last second, no per-note allocation
   const nb=Math.floor(pos/50);
   if(G.bkLast<nb){for(let k=Math.max(G.bkLast+1,nb-19);k<=nb;k++)G.bk[((k%20)+20)%20]=0;G.bkLast=nb}
+  if(G.V)virtStep(pos);
   // each lane only touches its next pending notes (O(notes hit this frame), never O(all notes))
   for(let l=0;l<NL;l++){
     const T=G.T[l],n=T.length;let h=G.head[l];
@@ -554,6 +616,14 @@ function drawGame(){
       if(len===0&&i+1<n&&T[i+1]-T[i]<gapMs)i=lb(T,T[i]+gapMs,i+1);else i++;
     }
     if(fade!==1)g.globalAlpha=1;
+    if(G.VL&&G.VL[l].length){ // run notes: walk the formula from now to the top of the screen, one sprite per GAP px
+      const tEnd=pos+VIS/sp;
+      for(const r of G.VL[l]){
+        const ia=Math.max(r.cur,Math.ceil((pos-r.s0)/r.d)),ib=Math.min(r.i1,Math.floor((tEnd-r.s0)/r.d)+1);if(ia>=ib)continue;
+        const jump=Math.max(1,Math.ceil(gapMs/r.d));
+        for(let k=runNext(r,ia,ib);k>=0;k=runNext(r,k+jump,ib)){const y=sy+dir*(runT(r,k)-pos)*sp;if(y>-80&&y<800)g.drawImage(spr,x-LW/2,y-LW/2,LW,LW)}
+      }
+    }
   }
   // rating pop (single reusable object)
   const pp=G.pop;if(pp.life>0){g.globalAlpha=clamp(pp.life*3,0,1);T(pp.txt,640,pp.y,40,"center",pp.c);if(pp.combo>=5)T(String(pp.combo),640,pp.y+40,34,"center","#fff");g.globalAlpha=1}
@@ -603,52 +673,29 @@ function tapInsert(l,x){const a=ED.t[l],n=a.length,i=lb(a,x);let b;
   ED.t[l]=b;ED.ver++}
 function tapRemoveRange(l,lo,hi){const a=ED.t[l],i=lb(a,lo),j=lb(a,hi);if(j<=i)return 0;a.copyWithin(i,j);ED.t[l]=a.subarray(0,a.length-(j-i));ED.ver++;return j-i}
 function addHold(l,t,len){const h=ED.h[l],i=h.findIndex(q=>q[0]>t);if(i<0)h.push([t,len]);else h.splice(i,0,[t,len]);ED.ver++}
-function cellHas(col,step){const a=ED.t[col],i=lb(a,step);return(i<a.length&&a[i]<step+1)||ED.h[col].some(h=>h[0]<step+1&&h[0]+h[1]>=step)}
+const runIdx=(r,t)=>Math.ceil((t-r.s0)/r.d);
+function cellHas(col,step){const a=ED.t[col],i=lb(a,step);
+  if((i<a.length&&a[i]<step+1)||ED.h[col].some(h=>h[0]<step+1&&h[0]+h[1]>=step))return true;
+  for(const r of ED.r[col]){const ia=Math.max(r.i0,runIdx(r,step)),ib=Math.min(r.i1,runIdx(r,step+1));if(ia<ib&&runNext(r,ia,ib)>=0)return true}
+  return false}
 function cellErase(col,step){
   let n=tapRemoveRange(col,step,step+1);
+  { // runs: cut the cell's index range out of every run (each run becomes 0 to 2 smaller runs)
+    const rs=ED.r[col],out=[];let ch=false;
+    for(const r of rs){const ia=Math.max(r.i0,runIdx(r,step)),ib=Math.min(r.i1,runIdx(r,step+1)),k=ia<ib?runCntRange(r,ia,ib):0;
+      if(!k){out.push(r);continue}
+      ch=true;n+=k;
+      const L=ia>r.i0?runMk(r,r.i0,ia):null,R=ib<r.i1?runMk(r,ib,r.i1):null;
+      if(r.mode===1){ // counts of the two pieces: scan only the smaller one, the other is the total minus it minus the cut
+        const rest=runCnt(r)-k;
+        if(L&&R){if(ia-r.i0<=r.i1-ib){L.cnt=runCntRange(L,L.i0,L.i1);R.cnt=rest-L.cnt}else{R.cnt=runCntRange(R,R.i0,R.i1);L.cnt=rest-R.cnt}}
+        else if(L)L.cnt=rest;else if(R)R.cnt=rest}
+      if(L)out.push(L);if(R)out.push(R)}
+    if(ch){ED.r[col]=out.filter(r=>runCnt(r)>0);ED.ver++}
+  }
   const hs=ED.h[col],keep=hs.filter(h=>!(h[0]<step+1&&h[0]+h[1]>=step));
   if(keep.length!==hs.length){n+=hs.length-keep.length;ED.h[col]=keep;ED.ver++}
   return n;
-}
-const ub=(a,x)=>{let lo=0,h=a.length;while(lo<h){const m=(lo+h)>>1;if(a[m]<=x)lo=m+1;else h=m}return lo};
-function mergeTaps(l,nw){ // nw is sorted. Fast paths for empty lane / append / prepend, otherwise only the overlapping part is merged
-  const a=ED.t[l],n=a.length,m=nw.length;if(!m)return;
-  if(!n)ED.t[l]=nw;
-  else if(a[n-1]<=nw[0]){const b=new Float64Array(n+m);b.set(a);b.set(nw,n);ED.t[l]=b}
-  else if(nw[m-1]<=a[0]){const b=new Float64Array(n+m);b.set(nw);b.set(a,m);ED.t[l]=b}
-  else{
-    const i0=lb(a,nw[0]),i1=ub(a,nw[m-1]),b=new Float64Array(n+m);
-    b.set(a.subarray(0,i0));let i=i0,j=0,k=i0;
-    while(i<i1&&j<m)b[k++]=a[i]<=nw[j]?a[i++]:nw[j++];
-    while(i<i1)b[k++]=a[i++];while(j<m)b[k++]=nw[j++];
-    b.set(a.subarray(i1),k);ED.t[l]=b;
-  }
-  ED.ver++}
-function removeBatch(l,nw){ // in place: nothing is allocated
-  const a=ED.t[l],n=a.length,m=nw.length;if(!m||!n)return;
-  let i=lb(a,nw[0]),j=0,k=i;
-  while(i<n){
-    if(j>=m){a.copyWithin(k,i,n);k+=n-i;break}
-    if(a[i]===nw[j]){i++;j++}else if(nw[j]<a[i])j++;else a[k++]=a[i++];
-  }
-  ED.t[l]=a.subarray(0,k);ED.ver++}
-// spam is generated in two passes (count per lane, then fill exact-size arrays), so 40M notes need no growing and no copies.
-// The random pattern uses a seeded generator, so Undo can rebuild the identical batch from a few numbers instead of keeping it.
-function spamBuild(P){
-  const {pat,s0,dstep,n,base,lane,seed}=P,nk=P.nk,C=new Int32Array(2*nk);
-  if(pat==="chord"){for(let l=0;l<nk;l++)C[base+l]=n}
-  else if(pat==="jack")C[base+lane]=n;
-  else if(pat==="trill"){C[base+lane]+=(n+1)>>1;C[base+(lane+1)%nk]+=n>>1}
-  else if(pat==="stairs"){const q=Math.floor(n/nk),r=n%nk;for(let i=0;i<nk;i++)C[base+(lane+i)%nk]=q+(i<r?1:0)}
-  else{let x=seed|0||1;for(let i=0;i<n;i++){x^=x<<13;x^=x>>>17;x^=x<<5;C[base+((x>>>0)%nk)]++}}
-  const A=[];for(let l=0;l<2*nk;l++)A.push(new Float64Array(C[l]));
-  if(pat==="chord"){for(let l=0;l<nk;l++){const a=A[base+l];for(let i=0;i<n;i++)a[i]=s0+i*dstep}}
-  else if(pat==="jack"){const a=A[base+lane];for(let i=0;i<n;i++)a[i]=s0+i*dstep}
-  else if(pat==="trill"){const a0=A[base+lane],a1=A[base+(lane+1)%nk];let p=0,q=0;
-    for(let i=0;i<n;i++){const t=s0+i*dstep;if(i&1){if(a1===a0)a0[p++]=t;else a1[q++]=t}else a0[p++]=t}}
-  else if(pat==="stairs"){const idx=new Int32Array(2*nk);let l=lane;for(let i=0;i<n;i++){A[base+l][idx[base+l]++]=s0+i*dstep;if(++l===nk)l=0}}
-  else{const idx=new Int32Array(2*nk);let x=seed|0||1;for(let i=0;i<n;i++){x^=x<<13;x^=x>>>17;x^=x<<5;const l=base+((x>>>0)%nk);A[l][idx[l]++]=s0+i*dstep}}
-  return A;
 }
 edc.addEventListener("contextmenu",e=>e.preventDefault());
 edc.addEventListener("pointerdown",e=>{
@@ -675,6 +722,7 @@ function drawEd(){
     const prev=E.lastStep;E.lastStep=cur;
     for(let l=0;l<NL;l++){const a=ED.t[l],i=lb(a,prev);let hit=i<a.length&&a[i]<=cur;
       if(!hit)for(const h of ED.h[l]){if(h[0]>prev&&h[0]<=cur){hit=true;break}}
+      if(!hit)for(const r of ED.r[l]){const j=runNext(r,Math.floor((prev-r.s0)/r.d)+1,Math.floor((cur-r.s0)/r.d)+1);if(j>=0&&runT(r,j)<=cur&&runT(r,j)>prev){hit=true;break}}
       if(hit)leadTone(l)}
     E.top=Math.max(0,cur-4);E.cur=cur;
     if(cur>=chart.steps){edStop();E.top=0}
@@ -704,6 +752,11 @@ function drawEd(){
       c.drawImage(spr,x-SZ/2,y-SZ/2,SZ,SZ);
       const thr=a[i]+thrStep;let j=i+1;if(j<n&&a[j]<thr)j=lb(a,thr,j);i=j;
     }
+    for(const r of ED.r[l]){ // runs: walk the formula, one sprite per ~3px
+      const ia=Math.max(r.i0,runIdx(r,ys-1)),ib=Math.min(r.i1,Math.floor((ye-r.s0)/r.d)+1);if(ia>=ib)continue;
+      const jump=Math.max(1,Math.ceil(thrStep/r.d));
+      for(let k=runNext(r,ia,ib);k>=0;k=runNext(r,k+jump,ib)){const y=GY+(runT(r,k)-E.top)*CH+CH/2;c.drawImage(spr,x-SZ/2,y-SZ/2,SZ,SZ)}
+    }
     for(const h of ED.h[l]){
       if(h[0]>ye)break;if(h[0]+h[1]<ys-1)continue;
       const y=GY+(h[0]-E.top)*CH+CH/2;
@@ -731,7 +784,7 @@ function drawEd(){
 $("eName").oninput=e=>{chart.name=e.target.value.slice(0,40)||"Untitled"};
 $("eBpm").onchange=e=>{edStop();chart.bpm=clamp(+e.target.value||150,40,300);e.target.value=chart.bpm};
 $("eSec").onchange=e=>{edStop();const s=clamp(Math.round(+e.target.value)||1,1,4000);e.target.value=s;chart.steps=s*16;
-  for(let l=0;l<NL;l++){const a=ED.t[l];ED.t[l]=a.slice(0,lb(a,chart.steps));ED.h[l]=ED.h[l].filter(h=>h[0]<chart.steps).map(h=>[h[0],Math.min(h[1],chart.steps-1-h[0])])}
+  for(let l=0;l<NL;l++){ED.r[l]=ED.r[l].map(r=>({...r,i1:Math.min(r.i1,Math.max(r.i0,Math.ceil((chart.steps-r.s0)/r.d))),cnt:-1})).filter(r=>runCnt(r)>0);const a=ED.t[l];ED.t[l]=a.slice(0,lb(a,chart.steps));ED.h[l]=ED.h[l].filter(h=>h[0]<chart.steps).map(h=>[h[0],Math.min(h[1],chart.steps-1-h[0])])}
   ED.ver++;E.top=Math.min(E.top,chart.steps-1)};
 $("ePlay").onclick=edPlay;
 $("eTest").onclick=()=>{edStop();saveChart();startGame(true)};
@@ -745,7 +798,8 @@ function chartBlob(){ // big charts are written in chunks (flat format, never on
   const flush=ch=>{if(!ch.length)return;parts.push((first?"":",")+ch.join(","));first=false};
   for(let l=0;l<NL;l++){const a=ED.t[l];
     for(let i=0;i<a.length;){const e=Math.min(a.length,i+100000),ch=[];for(;i<e;i++){ch.push(a[i],l,0)}flush(ch)}
-    for(const h of ED.h[l])flush([h[0],l,h[1]])}
+    for(const h of ED.h[l])flush([h[0],l,h[1]]);
+    for(const r of ED.r[l]){let ch=[];runEach(r,t=>{ch.push(t,l,0);if(ch.length>=300000){flush(ch);ch=[]}});flush(ch)}}
   parts.push("]}");return new Blob(parts,{type:"application/json"});
 }
 $("eExport").onclick=async()=>{try{if(edCount()>8e6){status("Too many notes to export as JSON ("+edCount().toLocaleString("en-US")+"). The limit is 8,000,000. Test chart and Render still work.");return}
@@ -788,30 +842,36 @@ async function zipRead(buf){ // returns {name:Uint8Array}; supports stored and d
 const songId=()=>(chart.name||"song").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"song";
 function binBlob(){
   const nm=TE.encode(chart.name||""),hd=new DataView(new ArrayBuffer(19));
-  hd.setUint8(0,80);hd.setUint8(1,83);hd.setUint8(2,89);hd.setUint8(3,49); // "PSY1"
+  hd.setUint8(0,80);hd.setUint8(1,83);hd.setUint8(2,89);hd.setUint8(3,50); // "PSY2" (PSY1 files, without runs, still load)
   hd.setUint8(4,NK);hd.setUint32(5,chart.steps,true);hd.setFloat64(9,chart.bpm,true);hd.setUint16(17,nm.length,true);
   const parts=[new Uint8Array(hd.buffer),nm];
   for(let l=0;l<NL;l++){
     const a=ED.t[l],h=ED.h[l],c=new DataView(new ArrayBuffer(4)),d=new DataView(new ArrayBuffer(4)),hf=new Float64Array(h.length*2);
     c.setUint32(0,a.length,true);d.setUint32(0,h.length,true);h.forEach((q,i)=>{hf[i*2]=q[0];hf[i*2+1]=q[1]});
     parts.push(new Uint8Array(c.buffer),a,new Uint8Array(d.buffer),hf);
+    const rs=ED.r[l],rf=new Float64Array(rs.length*10),rc=new DataView(new ArrayBuffer(4));rc.setUint32(0,rs.length,true);
+    rs.forEach((r,i)=>{rf.set([r.s0,r.d,r.i0,r.i1,r.mode,r.m,r.c,r.seed,r.nk,r.sel],i*10)});
+    parts.push(new Uint8Array(rc.buffer),rf);
   }
   return new Blob(parts,{type:"application/octet-stream"});
 }
 function loadBin(buf){
   const dv=new DataView(buf);
-  if(buf.byteLength<19||dv.getUint8(0)!==80||dv.getUint8(1)!==83||dv.getUint8(2)!==89||dv.getUint8(3)!==49)throw new Error("not a Pyschosast .bin chart");
-  const k=dv.getUint8(4),steps=dv.getUint32(5,true),bpm=dv.getFloat64(9,true),nl=dv.getUint16(17,true);
+  if(buf.byteLength<19||dv.getUint8(0)!==80||dv.getUint8(1)!==83||dv.getUint8(2)!==89||(dv.getUint8(3)!==49&&dv.getUint8(3)!==50))throw new Error("not a Pyschosast .bin chart");
+  const v2=dv.getUint8(3)===50,k=dv.getUint8(4),steps=dv.getUint32(5,true),bpm=dv.getFloat64(9,true),nl=dv.getUint16(17,true);
   if(k<1||k>32)throw new Error("bad key count");
   let p=19;const name=TD.decode(new Uint8Array(buf,p,nl));p+=nl;
-  const t=[],h=[];
+  const t=[],h=[],rr=[];
   for(let l=0;l<2*k;l++){
     const n=dv.getUint32(p,true);p+=4;t.push(new Float64Array(buf.slice(p,p+n*8)));p+=n*8;
     const m=dv.getUint32(p,true);p+=4;const hf=new Float64Array(buf.slice(p,p+m*16));p+=m*16;
     const hs=[];for(let i=0;i<m;i++)hs.push([hf[i*2],hf[i*2+1]]);h.push(hs);
+    const ru=[];if(v2){const q=dv.getUint32(p,true);p+=4;const rf=new Float64Array(buf.slice(p,p+q*80));p+=q*80;
+      for(let i=0;i<q;i++){const o=i*10;ru.push({gid:0,s0:rf[o],d:rf[o+1],i0:rf[o+2],i1:rf[o+3],mode:rf[o+4],m:rf[o+5],c:rf[o+6],seed:rf[o+7]|0,nk:rf[o+8],sel:rf[o+9],cnt:-1})}}
+    rr.push(ru);
   }
   applyKeys(k);chart.name=name||"Untitled";chart.bpm=clamp(bpm||150,40,300);chart.steps=clamp(steps||16,16,1e6);
-  ED.t=t;ED.h=h;ED.ver++;
+  ED.t=t;ED.h=h;ED.r=rr;ED.ver++;
 }
 const FNFC_MAX=3e6;
 function fnfcBlob(){
@@ -821,6 +881,7 @@ function fnfcBlob(){
     const d=l>=NK?l-NK:l+NK; // Funkin' lanes: 0 to K-1 is the player, K to 2K-1 is the opponent
     const a=ED.t[l];for(let i=0;i<a.length;i++){T[n]=a[i]*sm;D[n]=d;n++}
     for(const h of ED.h[l]){T[n]=h[0]*sm;D[n]=d;Ln[n]=h[1]*sm;n++}
+    for(const r of ED.r[l])runEach(r,t=>{T[n]=t*sm;D[n]=d;n++});
   }
   const idx=new Uint32Array(total);for(let i=0;i<total;i++)idx[i]=i;idx.sort((a,b)=>T[a]-T[b]||D[a]-D[b]);
   const id=songId(),r=x=>+x.toFixed(4),chunks=[];
@@ -870,24 +931,33 @@ function spamArm(on){E.armed=on;$("sStart").classList.toggle("on",on);$("sStart"
   $("sInfo").textContent=on?"Click or tap the cell where the spam starts.":"";edc.style.cursor=on?"crosshair":""}
 $("sStart").onclick=()=>{edStop();spamArm(!E.armed)};
 function doSpam(c){
-  // exact timing: notes sit at fractional steps, so 800 notes per second are 800 separate notes (not stacked on one grid cell)
+  // spam is stored as runs (formulas), never as one entry per note: 100,000,000 notes take a few hundred bytes
   const pat=$("sPat").value,nps=Math.max(1,+$("sNps").value||8),secs=Math.max(.001,+$("sLen").value||2),
-    sps=1000/stepMs(),base=c.col>=NK?NK:0,lane=c.col%NK,per=pat==="chord"?NK:1,
-    cnt=Math.max(1,Math.round(nps*secs)),dstep=sps/nps;
+    sps=1000/stepMs(),base=c.col>=NK?NK:0,lane=c.col%NK,cnt=Math.max(1,Math.round(nps*secs)),dstep=sps/nps;
   let n=Math.min(cnt,Math.max(0,Math.ceil((chart.steps-c.step)/dstep)));
   while(n>0&&c.step+(n-1)*dstep>=chart.steps)n--;while(n<cnt&&c.step+n*dstep<chart.steps)n++;
-  const P={pat,s0:c.step,dstep,n,base,lane,nk:NK,seed:(Math.random()*4294967295)|1};
-  const t0=performance.now();let placed=0;
-  if(n>0){const A=spamBuild(P);for(let l=0;l<NL;l++){if(A[l].length){mergeTaps(l,A[l]);placed+=A[l].length}}lastSpam=P}
-  else lastSpam=null;
+  const t0=performance.now();let placed=0;lastSpam=null;
+  if(n>0){
+    const gid=++RUNGID,nk=NK,seed=(Math.random()*4294967295)|1,mk=o=>({gid,s0:c.step,d:dstep,i0:0,i1:n,mode:0,m:1,c:0,seed:0,nk:1,sel:0,cnt:-1,...o}),add=(l,r)=>{ED.r[l].push(r)};
+    if(pat==="jack")add(base+lane,mk({}));
+    else if(pat==="trill"){if(nk===1)add(base+lane,mk({}));else{add(base+lane,mk({m:2,c:0}));add(base+(lane+1)%nk,mk({m:2,c:1}))}}
+    else if(pat==="stairs"){for(let q=0;q<nk;q++)add(base+(lane+q)%nk,mk({m:nk,c:q}))}
+    else if(pat==="chord"){for(let l=0;l<nk;l++)add(base+l,mk({}))}
+    else{ // random: one pass counts every lane at once
+      const C=new Float64Array(nk);for(let i=0;i<n;i++)C[hl(seed,i,nk)]++;
+      for(let j=0;j<nk;j++)if(C[j])add(base+j,mk({mode:1,seed,nk,sel:j,cnt:C[j]}))}
+    for(let l=0;l<NL;l++)if(ED.r[l].length>1)ED.r[l].sort((a,b)=>runT(a,a.i0)-runT(b,b.i0));
+    for(let l=0;l<NL;l++)for(const r of ED.r[l])if(r.gid===gid)placed+=runCnt(r);
+    ED.ver++;lastSpam=gid;
+  }
   spamArm(false);
-  const asked=n>0?cnt*per:0,ms=Math.round(performance.now()-t0);
-  status(placed?`Spam placed: ${placed.toLocaleString("en-US")} notes (${nps.toLocaleString("en-US")} per second) from step ${c.step} in ${ms} ms.`+(n<cnt?" The chart ended before all of them fit, so some were not placed. Add sections to fit more.":""):"Nothing placed: that is past the end of the chart.")
+  const ms=Math.round(performance.now()-t0);
+  status(placed?`Spam placed: ${placed.toLocaleString("en-US")} notes (${nps.toLocaleString("en-US")} per second) from step ${c.step} in ${ms} ms.`+(n<cnt?" The chart ended before all of them fit. Add sections to fit more.":""):"Nothing placed: that is past the end of the chart.")
 };
 $("sUndo").onclick=()=>{
   if(!lastSpam){status("No spam to undo.");return}
-  const A=spamBuild(lastSpam);let n=0;for(let l=0;l<NL;l++){if(A[l].length){removeBatch(l,A[l]);n+=A[l].length}}
-  status(`Removed ${n.toLocaleString("en-US")} spam notes.`);lastSpam=null;
+  let n=0;for(let l=0;l<NL;l++){const keep=[];for(const r of ED.r[l]){if(r.gid===lastSpam)n+=runCnt(r);else keep.push(r)}ED.r[l]=keep}
+  ED.ver++;status(`Removed ${n.toLocaleString("en-US")} spam notes.`);lastSpam=null;
 };
 
 /* ---------- menus ---------- */
@@ -1234,7 +1304,10 @@ async function renderVideo(){
         for(let s=0;s<chart.steps;s++)backStep(s,lead/1000+s*sm);
         for(let l=0;l<NL;l++){let last=-1;
           for(const t of ED.t[l]){const tm=lead/1000+t*sm;if(tm-last>=.025){leadTone(l,tm);last=tm}}
-          for(const h of ED.h[l]){leadTone(l,lead/1000+h[0]*sm)}}
+          for(const h of ED.h[l]){leadTone(l,lead/1000+h[0]*sm)}
+          for(const r of ED.r[l]){ // runs: one tone every 25 ms is enough
+            const t1=runT(r,r.i1);let t=runT(r,r.i0);
+            while(t<t1){const k=runNext(r,Math.max(r.i0,runIdx(r,t)),r.i1);if(k<0)break;const tm=lead/1000+runT(r,k)*sm;if(tm-last>=.025){leadTone(l,tm);last=tm}t=runT(r,k)+.025/sm}}}
       }
       for(let i=0;i<4;i++)tone(i===3?880:440,i*lead/4000,.1,"square",.12);
       abuf=await off.startRendering();
