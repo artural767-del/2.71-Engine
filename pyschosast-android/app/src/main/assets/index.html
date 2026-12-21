@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pyschosast Engine</title>
+<meta name="claude:search" content="A playable rhythm game engine in the style of Friday Night Funkin' with four-lane arrow notes, a synthesised backing track, a botplay mode with adjustable bot lag, and a built-in chart editor. Play with D F J K or the arrow keys. It can also render the bot playing into an mp4 video. Also known as an FNF engine or a Psych Engine style fan engine.">
+
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+/* Default FNF font = VCR OSD Mono. Put VCR.ttf next to this file (or install the font) to use the real one. */
+@font-face{font-family:"VCR OSD Mono";src:local("VCR OSD Mono"),local("VCROSDMono"),url("VCR.ttf"),url("VCR_OSD_Mono.ttf"),url("vcr.ttf");font-display:swap}
+:root{--f:"VCR OSD Mono","Courier New",Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#fff;font-family:var(--f);font-weight:bold}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center;background:#111;overflow:hidden}
+canvas{position:absolute;left:0;top:0;width:1280px;height:720px}
+[hidden]{display:none!important}
+.panel{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.full{inset:0;background:rgba(8,6,18,.88);overflow-y:auto;overflow-x:hidden;justify-content:flex-start;padding:10px 0;box-sizing:border-box}
+.full::before,.full::after{content:"";margin:auto}
+#opts{gap:7px}#opts .row{font-size:21px}#opts .row span{min-width:290px}#opts .row button{min-width:110px;font-size:20px}
+.mgrid{display:grid;grid-template-columns:repeat(2,330px);gap:10px}.mgrid button{min-width:0;width:100%;font-size:20px;padding:8px 10px}.mgrid button:last-child{grid-column:1/3;width:330px;justify-self:center}
+h1{margin:0 0 6px;font-size:68px;letter-spacing:2px;text-shadow:5px 5px 0 #6a1b9a,-2px -2px 0 #000;text-align:center}
+h2{margin:0 0 8px;font-size:40px;text-shadow:3px 3px 0 #6a1b9a}
+.sub{color:#b9a7d8;font-size:18px;margin-bottom:14px;text-align:center}
+button,.btn{font-family:var(--f);font-weight:bold;font-size:26px;color:#fff;background:#2b2147;border:3px solid #fff;border-radius:6px;padding:8px 22px;min-width:300px;cursor:pointer}
+button:hover,.btn:hover{background:#6a1b9a}
+button.sm{font-size:16px;min-width:0;padding:5px 10px;border-width:2px}
+.row{display:flex;gap:12px;align-items:center;font-size:24px}
+.row span{min-width:230px;text-align:right}
+.row button{min-width:150px;font-size:22px}
+input[type=text],input[type=number]{font-family:var(--f);font-weight:bold;font-size:18px;background:#0d0a1a;color:#fff;border:2px solid #fff;border-radius:4px;padding:4px 8px;width:100%}
+#edui{right:20px;top:20px;width:500px;align-items:stretch;justify-content:flex-start;gap:8px;background:rgba(10,8,22,.93);border:3px solid #fff;border-radius:8px;padding:14px;font-size:16px}
+#edui label{display:flex;flex-direction:column;gap:3px;flex:1}
+#edui .grid{display:flex;gap:8px}
+#edui .btns{display:flex;flex-wrap:wrap;gap:6px}
+#status{color:#7dffa0;min-height:20px}
+select{font-family:var(--f);font-weight:bold;font-size:18px;background:#0d0a1a;color:#fff;border:2px solid #fff;border-radius:4px;padding:4px 6px;width:100%}
+button.sm.on{background:#6a1b9a}
+button:disabled{opacity:.4;cursor:default}button:disabled:hover{background:#2b2147}
+html,body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+#pauseBtn{position:absolute;right:12px;top:10px;min-width:0;width:58px;height:58px;padding:0;font-size:26px;z-index:5;opacity:.85}
+#rot{position:fixed;inset:0;z-index:99;background:#0a0716;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-size:24px;text-align:center;padding:24px;line-height:1.4}
+#rot b{font-size:54px}
+@media (orientation:portrait) and (max-width:900px){#rot{display:flex}}
+#edui p{margin:4px 0;color:#b9a7d8;line-height:1.35}
+</style>
+</head>
+<body>
+<div id="rot"><b>&#8635;</b>Rotate your phone to landscape<br>to play Pyschosast Engine</div>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <canvas id="ed" width="1280" height="720" hidden></canvas>
+  <button id="pauseBtn" hidden>II</button>
+
+  <div id="menu" class="panel full">
+    <h1 id="title">PYSCHOSAST<br>ENGINE</h1>
+    <div class="sub">Default FNF font &bull; Botplay + bot lag &bull; Chart editor</div>
+    <div class="mgrid">
+      <button id="bPlay">Play</button>
+      <button id="bSongs">Songs (.ogg + .json)</button>
+      <button id="bDemo">Botplay Demo</button>
+      <button id="bRender">Render Mode (video)</button>
+      <button id="bEdit">Chart Editor</button>
+      <button id="bSkin">Noteskin Changer</button>
+      <button id="bChars">Characters</button>
+      <button id="bFont">Font Changer</button>
+      <button id="bOpts">Gameplay Settings</button>
+    </div>
+    <div class="sub" style="margin-top:12px">Keys: D F J K or arrows &bull; 6 = botplay &bull; 7 = chart editor &bull; Esc = pause<br>Touch: the screen is split into 4 lane columns, just tap them</div>
+  </div>
+
+  <div id="opts" class="panel full" hidden>
+    <h2>GAMEPLAY SETTINGS</h2>
+    <div class="row"><span>Botplay</span><button id="oBot"></button></div>
+    <div class="row"><span>Bot lag (ms)</span><button id="oLagM">-</button><b id="oLag" style="min-width:70px;text-align:center"></b><button id="oLagP">+</button></div>
+    <div class="row"><span>Scroll speed</span><button id="oSpdM">-</button><b id="oSpd" style="min-width:70px;text-align:center"></b><button id="oSpdP">+</button></div>
+    <div class="row"><span>Downscroll</span><button id="oDown"></button></div>
+    <div class="row"><span>Keys per side (1-32)</span><button id="oKeyM">-</button><b id="oKeys" style="min-width:70px;text-align:center"></b><button id="oKeyP">+</button></div>
+    <div class="row"><span>More spammable inputs</span><button id="oSpm"></button></div>
+    <div class="row"><span>Notes per press</span><button id="oSpnM">-</button><b id="oSpn" style="min-width:70px;text-align:center"></b><button id="oSpnP">+</button></div>
+    <div class="sub" style="max-width:760px;margin-top:10px">Keys: 4 keys use D F J K (or the arrows). 5 to 10 keys use the middle of the A S D F G H J K L ; row. 11 to 32 keys use the A row, then the Q row, then the Z row, then the number row, in that order. On a phone the screen is split into that many columns. Changing the number of keys moves the chart editor notes to the new layout and clears the loaded song chart.<br>More spammable inputs: each press hits up to N notes that are inside the hit window, so you can mash the keys (or tap the screen) on dense spam charts without botplay.<br>Bot lag: with botplay on, each note is hit a random 0 to N ms late, so you get Good / Bad hits and not only Sick. Set it to 0 for a perfect bot.</div>
+    <button id="oBack">Back</button>
+  </div>
+
+  <div id="songs" class="panel full" hidden>
+    <h2>SONGS</h2>
+    <div class="sub" style="max-width:860px">Put your song's audio (.ogg) and its chart (.json), then press Play.<br>Works with this engine's charts and with FNF / Psych Engine chart files. Up to 32 keys per side: put <b>"keys": 32</b> in the chart file, or pick the number here before choosing the chart.</div>
+    <div class="row"><button id="sInstB" style="width:340px">Song audio (.ogg)</button><span id="lInst" style="min-width:420px;text-align:left;font-size:18px">Nothing chosen</span></div>
+    <div class="row"><button id="sVoxB" style="width:340px">Voices .ogg (optional)</button><span id="lVox" style="min-width:420px;text-align:left;font-size:18px">Nothing chosen</span></div>
+    <div class="row"><button id="sJsonB" style="width:340px">Chart (.json)</button><span id="lJson" style="min-width:420px;text-align:left;font-size:18px">Nothing chosen</span></div>
+    <div class="row"><span>Keys per side</span><button id="sKeyM">-</button><b id="sKeys" style="min-width:70px;text-align:center"></b><button id="sKeyP">+</button></div>
+    <input type="file" id="fInst" accept=".ogg,.mp3,.wav,.m4a,audio/*" hidden>
+    <input type="file" id="fVox" accept=".ogg,.mp3,.wav,.m4a,audio/*" hidden>
+    <input type="file" id="fJson" accept=".json,application/json" hidden>
+    <button id="sGo" disabled>Play song</button>
+    <button id="sStress">10K NPS stress test (botplay)</button>
+    <button id="sStress1M">1M NPS stress test (botplay, 8M notes)</button>
+    <button id="sBack">Back</button>
+  </div>
+
+  <div id="chars" class="panel full" hidden>
+    <h2>CHARACTERS</h2>
+    <div class="row" style="font-size:20px;gap:10px"><span style="min-width:0">Show characters</span><button id="cOn" style="min-width:90px"></button>
+      <span style="min-width:0;margin-left:20px">Opacity</span><button id="cAm" style="min-width:50px">-</button><b id="cA" style="min-width:60px;text-align:center"></b><button id="cAp" style="min-width:50px">+</button></div>
+    <div style="display:flex;gap:70px">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="sub" style="margin:0">OPPONENT</div>
+        <canvas id="cvO" width="260" height="260" style="position:static;width:260px;height:260px;border:3px solid #fff"></canvas>
+        <div class="row" style="gap:8px"><button id="oPrev" style="min-width:50px">&lt;</button><b id="oName" style="min-width:170px;text-align:center;font-size:20px"></b><button id="oNext" style="min-width:50px">&gt;</button></div>
+        <button id="oImg" class="sm">Use my image (.png)</button></div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="sub" style="margin:0">PLAYER</div>
+        <canvas id="cvP" width="260" height="260" style="position:static;width:260px;height:260px;border:3px solid #fff"></canvas>
+        <div class="row" style="gap:8px"><button id="pPrev" style="min-width:50px">&lt;</button><b id="pName" style="min-width:170px;text-align:center;font-size:20px"></b><button id="pNext" style="min-width:50px">&gt;</button></div>
+        <button id="pImg" class="sm">Use my image (.png)</button></div>
+    </div>
+    <input type="file" id="oImgF" accept="image/*" hidden><input type="file" id="pImgF" accept="image/*" hidden>
+    <div id="cMsg" class="sub" style="margin:0;min-height:20px"></div>
+    <button id="cBack" style="min-width:0">Back</button>
+  </div>
+
+  <div id="fonts" class="panel full" hidden>
+    <h2>FONT CHANGER</h2>
+    <div class="sub" style="max-width:900px;margin:0">Pick a font, or put your own font file (.ttf .otf .woff .woff2). It changes all the text in the game.</div>
+    <select id="fSel" style="width:480px;font-size:22px"></select>
+    <button id="fFileB" style="width:380px">Use my font file...</button>
+    <input type="file" id="fFile" accept=".ttf,.otf,.woff,.woff2,font/*" hidden>
+    <div style="width:800px;padding:18px;border:3px solid #fff;border-radius:6px;background:#0a0716;font-family:var(--f);font-weight:bold;font-size:30px;line-height:1.4;text-align:center">Sick!! Good Bad Shit<br>The quick brown fox 0123456789<br><span style="font-size:20px">Score: 12345 | Misses: 0 | Rating: Sick!</span></div>
+    <div id="fTxt" style="font-size:16px;min-height:22px;max-width:900px;text-align:center;color:#cfc0ee"></div>
+    <div style="display:flex;gap:12px"><button id="fReset" style="min-width:0">Default font</button><button id="fBack" style="min-width:0">Back</button></div>
+  </div>
+
+  <div id="skin" class="panel full" hidden>
+    <h2>NOTESKIN CHANGER</h2>
+    <div class="sub" style="max-width:900px;margin:0">Put the noteskin's <b>.png</b> and its <b>.xml</b> (a Sparrow atlas, like FNF's NOTE_assets.png and NOTE_assets.xml). It applies as soon as both are chosen.</div>
+    <div class="row"><button id="skPngB" style="width:260px">Choose .png</button><span id="skPngL" style="min-width:420px;text-align:left;font-size:18px">Nothing chosen</span></div>
+    <div class="row"><button id="skXmlB" style="width:260px">Choose .xml</button><span id="skXmlL" style="min-width:420px;text-align:left;font-size:18px">Nothing chosen</span></div>
+    <input type="file" id="skPngF" accept=".png,image/png,image/*" hidden>
+    <input type="file" id="skXmlF" accept=".xml,text/xml,application/xml" hidden>
+    <canvas id="skPrev" width="640" height="170" style="position:static;width:640px;height:170px;border:3px solid #fff;background:#0a0716"></canvas>
+    <div id="skTxt" style="font-size:16px;min-height:44px;max-width:900px;text-align:center;color:#cfc0ee"></div>
+    <div style="display:flex;gap:12px"><button id="skReset" style="min-width:0">Back to default</button><button id="skBack" style="min-width:0">Back</button></div>
+  </div>
+
+  <div id="render" class="panel full" hidden>
+    <h2>RENDER MODE</h2>
+    <div class="sub" style="max-width:900px;margin:0">Makes an .mp4 video of the bot playing. The game is stepped frame by frame, so the video has no lag, however heavy the chart is.</div>
+    <div class="row" style="font-size:18px;gap:10px">
+      <span style="min-width:0">Chart</span><select id="rnSrc" style="width:260px"><option value="chart">Chart editor chart</option><option value="song">Loaded song (Songs screen)</option></select>
+      <span style="min-width:0">Size</span><select id="rnRes" style="width:130px"><option value="360">640x360</option><option value="720" selected>1280x720</option><option value="1080">1920x1080</option></select>
+      <span style="min-width:0">FPS</span><select id="rnFps" style="width:90px"><option value="30">30</option><option value="60" selected>60</option></select>
+    </div>
+    <div id="rnInfo" class="sub" style="margin:0"></div>
+    <canvas id="rnPrev" width="480" height="270" style="position:static;width:480px;height:270px;border:3px solid #fff;background:#000"></canvas>
+    <video id="rnVid" controls playsinline hidden style="width:480px;height:270px;border:3px solid #fff;background:#000"></video>
+    <div style="width:640px;height:22px;border:3px solid #fff;border-radius:4px"><div id="rnBar" style="height:100%;width:0;background:#7df9ff"></div></div>
+    <div id="rnTxt" style="font-size:16px;min-height:22px;max-width:960px;text-align:center;color:#cfc0ee"></div>
+    <div class="btns" style="display:flex;gap:12px">
+      <button id="rnStart" style="min-width:0">Start render</button>
+      <button id="rnCancel" hidden style="min-width:0">Cancel</button>
+      <button id="rnSave" hidden style="min-width:0">Save video</button>
+      <button id="rnBack" style="min-width:0">Back</button>
+    </div>
+  </div>
+
+  <div id="pause" class="panel full" hidden>
+    <h2>PAUSED</h2>
+    <button id="pResume">Resume</button>
+    <button id="pGset">Gameplay Settings</button>
+    <button id="pRestart">Restart</button>
+    <button id="pQuit">Quit</button>
+  </div>
+
+  <div id="results" class="panel full" hidden>
+    <h2 id="rTitle">RESULTS</h2>
+    <div id="rBody" style="font-size:26px;line-height:1.5;text-align:center"></div>
+    <button id="rBack">Continue</button>
+  </div>
+
+  <div id="edui" class="panel" hidden>
+    <h2 style="font-size:28px;margin:0">CHART EDITOR</h2>
+    <div class="btns">
+      <button class="sm on" id="tabC">Chart</button>
+      <button class="sm" id="tabS">Spam</button>
+    </div>
+    <div id="status"></div>
+    <div id="tabChart">
+    <div class="grid">
+      <label>Song name<input id="eName" type="text"></label>
+      <label style="max-width:100px">BPM<input id="eBpm" type="number" min="40" max="300"></label>
+      <label style="max-width:110px">Sections<input id="eSec" type="number" min="1" max="4000"></label>
+      <label style="max-width:90px">Keys<input id="eKeys" type="number" min="1" max="32"></label>
+    </div>
+    <div class="btns">
+      <button class="sm" id="ePlay">Play/Stop (Space)</button>
+      <button class="sm" id="eTest">Test chart (Enter)</button>
+      <button class="sm" id="eSave">Save</button>
+      <button class="sm" id="eLoad">Load</button>
+      <button class="sm" id="eExport">Export JSON</button>
+      <button class="sm" id="eExportBin">Export BIN</button>
+      <button class="sm" id="eExportFnfc">Export FNFC</button>
+      <button class="sm" id="eImport">Import JSON / BIN / FNFC</button>
+      <button class="sm" id="eClear">Clear</button>
+      <button class="sm" id="eDefault">Default chart</button>
+      <button class="sm" id="eBack">Back (Esc)</button>
+    </div>
+    <div class="btns">
+      <button class="sm" id="eUp">&#9650; Scroll</button>
+      <button class="sm" id="eDown">&#9660; Scroll</button>
+      <button class="sm" id="eSecP">&#9650; Section</button>
+      <button class="sm" id="eSecN">&#9660; Section</button>
+      <button class="sm" id="eErase">Erase mode: OFF</button>
+    </div>
+    <input type="file" id="eFile" accept=".json,.bin,.fnfc,application/json" hidden>
+    <p>Click / tap: place or remove a note. Drag down while placing: sustain. Right click or Erase mode: remove.<br>
+    The left half of the columns is the opponent, the right half is the player (change the number of keys with Keys, up to 32 per side).<br>
+    Mouse wheel / Up / Down: scroll. PageUp / PageDown: one section. Home: start.</p>
+    </div>
+    <div id="spamTab" hidden>
+      <p>1) Set the notes per second and how long it lasts.<br>2) Press <b>Start spam</b>, then click or tap the chart cell where the spam should start. The column you click is the lane (and the side).<br>No limit on notes per second. Each note gets its own exact time.</p>
+      <div class="grid">
+        <label>Notes per second<input id="sNps" type="number" min="1" value="8"></label>
+        <label>Length (seconds)<input id="sLen" type="number" min="0.001" step="any" value="2"></label>
+      </div>
+      <label>Pattern<select id="sPat">
+        <option value="jack">Jack (same lane)</option>
+        <option value="trill">Trill (2 lanes)</option>
+        <option value="stairs">Stairs (left, down, up, right)</option>
+        <option value="random">Random lanes</option>
+        <option value="chord">All lanes at once</option></select></label>
+      <div id="sInfo" style="color:#ffd166"></div>
+      <div class="btns">
+        <button class="sm" id="sStart">Start spam</button>
+        <button class="sm" id="sUndo">Undo last spam</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"></script>
+<script>
+"use strict";
+const ENGINE="Pyschosast Engine", VERSION="1.0";
+const $=id=>document.getElementById(id);
+const cv=$("game"), g=cv.getContext("2d",{alpha:false});
+const edc=$("ed"), eg=edc.getContext("2d");
+let FONT='"VCR OSD Mono","Courier New",Consolas,monospace';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- fit to window ---------- */
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);$("stage").style.transform=`translate(-50%,-50%) scale(${s})`}
+addEventListener("resize",fit);addEventListener("orientationchange",()=>setTimeout(fit,200));fit();
+
+/* ---------- storage / options ---------- */
+const S=Object.assign({botplay:false,botLag:30,speed:2.2,down:false,spamIn:false,spamN:8,charOn:true,charAlpha:.6,opp:"robo",pl:"blob",font:null},lsGet("pyschosast.opts"));
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
+function saveOpts(){lsSet("pyschosast.opts",S)}
+
+/* ---------- chart ---------- */
+// chart = {name,bpm,steps,notes:[[step,lane(0-7),lenSteps]]}  lanes 0-3 opponent, 4-7 player
+function genChart(){
+  let seed=1337;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const notes=[],busy=Array(NL).fill(-1);let prev=0;
+  for(let bar=0;bar<24;bar++){
+    const opp=(bar%8)<4,base=opp?0:NK,dens=bar>=18?0.9:bar>=12?0.75:0.6;
+    for(let s=0;s<16;s+=2){
+      if(r()>dens)continue;
+      let lane,tries=0;do{lane=Math.floor(r()*NK);tries++}while((lane===prev&&r()<.7||busy[base+lane]>bar*16+s)&&tries<12);
+      if(busy[base+lane]>bar*16+s)continue;
+      prev=lane;let len=0;
+      if(r()<.12&&s<=10)len=r()<.5?2:4;
+      busy[base+lane]=bar*16+s+len+1;
+      notes.push([bar*16+s,base+lane,len]);
+    }
+  }
+  notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  return {name:"Test Song",bpm:150,steps:384,keys:NK,notes};
+}
+function validChart(c){return c&&typeof c==="object"&&c.bpm>0&&c.steps>0&&Array.isArray(c.notes)}
+// chart = metadata only. The notes live in ED: per lane a sorted Float64Array of taps plus a small list of holds [step,len].
+let NK=Math.max(1,Math.min(32,(S.keys|0)||4)),NL=2*NK,GX=200,CW=56,LW=112,OX=90,PX=760,KEYMAP={},UIREADY=false;
+const KROW=[["KeyA","KeyS","KeyD","KeyF","KeyG","KeyH","KeyJ","KeyK","KeyL","Semicolon"],["KeyQ","KeyW","KeyE","KeyR","KeyT","KeyY","KeyU","KeyI","KeyO","KeyP"],["KeyZ","KeyX","KeyC","KeyV","KeyB","KeyN","KeyM","Comma","Period","Slash"],["Digit1","Digit2","Digit3","Digit4","Digit5","Digit8","Digit9","Digit0"]];
+function buildKeymap(){
+  const m={};
+  if(NK===4){Object.assign(m,{KeyD:0,ArrowLeft:0,KeyF:1,ArrowDown:1,KeyJ:2,ArrowUp:2,KeyK:3,ArrowRight:3})}
+  else if(NK<=10){const st=Math.floor((10-NK)/2);for(let i=0;i<NK;i++)m[KROW[0][st+i]]=i}
+  else{const all=[].concat(...KROW);for(let i=0;i<NK;i++)m[all[i]]=i}
+  KEYMAP=m;
+}
+function applyKeys(k){
+  NK=k;NL=2*k;S.keys=k;
+  CW=Math.min(56,Math.floor(1040/NL));
+  const sw=k<=4?448:592;LW=Math.min(112,sw/k);OX=k<=4?90:24;PX=k<=4?760:664;
+  buildKeymap();
+  if(UIREADY){E.sig="";E.hover=null;E.drag=null;lastSpam=null;SONG.notes=null;updSong();$("lJson").textContent="Nothing chosen";refreshKeysUI()}
+}
+function setKeys(k){ // change the key count: opponent lane i stays, player lane i moves to NK+i, lanes that no longer exist are dropped
+  k=Math.max(1,Math.min(32,Math.round(+k)||4));if(k===NK)return;
+  const ok=NK,nt=[],nh=[];for(let l=0;l<2*k;l++){nt.push(new Float64Array(0));nh.push([])}
+  for(let l=0;l<2*ok;l++){const pl=l>=ok,i=pl?l-ok:l;if(i>=k||!ED.t[l])continue;const nl=(pl?k:0)+i;nt[nl]=ED.t[l];nh[nl]=ED.h[l]}
+  ED.t=nt;ED.h=nh;ED.ver++;applyKeys(k);
+}
+const chart={name:"Test Song",bpm:150,steps:384};
+const ED={t:[],h:[],ver:0};
+applyKeys(NK);
+const lb=(a,x,lo)=>{lo=lo||0;let h=a.length;while(lo<h){const m=(lo+h)>>1;if(a[m]<x)lo=m+1;else h=m}return lo}; // first index with a[i]>=x
+function edLoad(list){
+  const taps=Array.from({length:NL},()=>[]),hs=Array.from({length:NL},()=>[]);
+  for(const n of list){const l=n[1]|0,t=+n[0],len=+n[2]||0;if(!(l>=0&&l<NL)||!(t>=0))continue;if(len>0)hs[l].push([t,len]);else taps[l].push(t)}
+  for(let l=0;l<NL;l++){ED.t[l]=Float64Array.from(taps[l]).sort();ED.h[l]=hs[l].sort((a,b)=>a[0]-b[0])}
+  ED.ver++;
+}
+function setChart(c){if(+c.keys>=1&&+c.keys<=32&&(+c.keys|0)!==NK)applyKeys(+c.keys|0);chart.name=String(c.name||"Untitled");chart.bpm=clamp(+c.bpm||150,40,300);chart.steps=clamp(Math.round(+c.steps)||16,16,1e6);edLoad(c.notes||[])}
+function edCount(){let n=0;for(let l=0;l<NL;l++)n+=ED.t[l].length+ED.h[l].length;return n}
+function chartData(){const notes=[];for(let l=0;l<NL;l++){for(const t of ED.t[l])notes.push([t,l,0]);for(const h of ED.h[l])notes.push([h[0],l,h[1]])}
+  notes.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);return{name:chart.name,bpm:chart.bpm,steps:chart.steps,keys:NK,notes}}
+{const c=lsGet("pyschosast.chart");setChart(validChart(c)?c:genChart())}
+const stepMs=()=>15000/chart.bpm;
+
+/* ---------- audio (synthesised backing track) ---------- */
+let AC=null,M=null,noiseBuf=null;
+function ac(){if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();return AC}
+function newMaster(){if(M){try{M.gain.value=0;M.disconnect()}catch(e){}}M=AC.createGain();M.gain.value=.9;M.connect(AC.destination)}
+function tone(f,t,d,type,v){const o=AC.createOscillator(),n=AC.createGain();o.type=type||"square";o.frequency.value=f;n.gain.setValueAtTime(v||.1,t);n.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(n);n.connect(M);o.start(t);o.stop(t+d+.03)}
+function noise(t,d,v,hp){if(!noiseBuf){noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const a=noiseBuf.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=Math.random()*2-1}
+  const s=AC.createBufferSource(),f=AC.createBiquadFilter(),n=AC.createGain();s.buffer=noiseBuf;f.type="highpass";f.frequency.value=hp;n.gain.setValueAtTime(v,t);n.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(f);f.connect(n);n.connect(M);s.start(t);s.stop(t+d+.02)}
+function kick(t){const o=AC.createOscillator(),n=AC.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+.12);n.gain.setValueAtTime(.55,t);n.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(n);n.connect(M);o.start(t);o.stop(t+.22)}
+const BASS=[55,65.41,49,43.65], LEAD=[440,523.25,659.25,783.99];
+function backStep(step,t){
+  const s=step%16,bar=Math.floor(step/16)%4;
+  if(s===0||s===8||s===10)kick(t);
+  if(s===4||s===12){noise(t,.14,.35,1500);tone(190,t,.08,"triangle",.15)}
+  if(s%2===0)noise(t,s===14?.12:.04,s===14?.14:.09,7000);
+  if([0,3,6,8,11,14].includes(s))tone(BASS[bar],t,.17,"sawtooth",.13);
+}
+let lastLT=0;
+function leadTone(lane,t){if(!t){const now=AC.currentTime;if(now-lastLT<.025)return;lastLT=now} // throttle: never spawn thousands of oscillators
+  const l=(lane%NK)%4,opp=lane<NK;tone(LEAD[l]*(opp?.5:1),t||AC.currentTime,.14,opp?"triangle":"square",opp?.13:.07)}
+function runSched(st,pos){
+  const sm=stepMs();
+  while(st.next<chart.steps&&st.next*sm<=pos+250){
+    const t=st.start+st.next*sm/1000;
+    if(t>=AC.currentTime-.01&&st.next>=0)backStep(st.next,t);
+    st.next++;
+  }
+}
+
+/* ---------- game state ---------- */
+const W={sick:45,good:90,bad:135,shit:160};
+const PTS={sick:350,good:200,bad:100,shit:50}, ACCW={sick:1,good:.67,bad:.34,shit:.1};
+const COL=["#c24b99","#00ffff","#12fa05","#f9393f"];
+const G={on:false,paused:false,fromEd:false};
+let mode="menu"; // menu | game | edit
+const strumX=l=>l<NK?OX+l*LW+LW/2:PX+(l-NK)*LW+LW/2;
+
+const COARSE=matchMedia("(pointer:coarse)").matches;
+const RTXT={sick:"Sick!!",good:"Good!",bad:"Bad",shit:"Shit"},RCOL={sick:"#7df9ff",good:"#7dff7d",bad:"#ffb347",shit:"#ff5555"};
+// pre-rendered note sprites: drawing thousands of notes uses drawImage instead of vector paths
+const SPR=[0,1,2,3].map(l=>{const c=document.createElement("canvas");c.width=c.height=112;arrow(c.getContext("2d"),56,56,96,l,COL[l],"#000",1);return c});
+// notes are stored per lane in typed arrays (fast and small even with 500K+ notes)
+function buildLanes(list){
+  const cnt=new Int32Array(NL);for(let i=0;i<list.length;i++)cnt[list[i][1]]++;
+  const T=[],L=[],St=[];let last=0;
+  for(let l=0;l<NL;l++){T.push(new Float64Array(cnt[l]));L.push(new Float64Array(cnt[l]));St.push(new Uint8Array(cnt[l]))}
+  const k=new Int32Array(NL);
+  for(let i=0;i<list.length;i++){const n=list[i],l=n[1],e=n[0]+n[2];T[l][k[l]]=n[0];L[l][k[l]]=n[2];k[l]++;if(e>last)last=e}
+  return {T,L,St,last};
+}
+function lanesFromEd(sm){ // chart editor store -> game lanes (taps and holds merged by time)
+  const T=[],L=[],St=[];let last=0;
+  for(let l=0;l<NL;l++){
+    const a=ED.t[l],hs=ED.h[l],n=a.length+hs.length,tt=new Float64Array(n);
+    if(!hs.length){ // taps only (the 20M NPS case): one tight loop, and the hold lengths are one shared zero array
+      for(let i=0;i<n;i++)tt[i]=a[i]*sm;
+      if(n&&tt[n-1]>last)last=tt[n-1];
+      if(!lanesFromEd.Z||lanesFromEd.Z.length<n)lanesFromEd.Z=new Float64Array(n);
+      T.push(tt);L.push(lanesFromEd.Z.length===n?lanesFromEd.Z:lanesFromEd.Z.subarray(0,n));St.push(new Uint8Array(n));continue;
+    }
+    const ll=new Float64Array(n);
+    let i=0,j=0,k=0;
+    while(i<a.length||j<hs.length){
+      if(j>=hs.length||(i<a.length&&a[i]<=hs[j][0])){tt[k]=a[i]*sm;i++}else{tt[k]=hs[j][0]*sm;ll[k]=hs[j][1]*sm;j++}
+      const e=tt[k]+ll[k];if(e>last)last=e;k++;
+    }
+    T.push(tt);L.push(ll);St.push(new Uint8Array(n));
+  }
+  return {T,L,St,last};
+}
+function startGame(fromEd,forceBot,custom,render){
+  ac();if(!render)newMaster();
+  const bpm=custom?custom.bpm:chart.bpm,bm=60000/bpm,sm=bm/4;
+  let ln;
+  if(custom&&custom.notes&&custom.notes.T){const cn=custom.notes;ln={T:cn.T,L:cn.L,St:cn.T.map(a=>new Uint8Array(a.length)),last:cn.last}} // prebuilt typed lanes: nothing to convert
+  else if(custom){let list=custom.notes,sorted=true;for(let i=1;i<list.length;i++)if(list[i][0]<list[i-1][0]){sorted=false;break}
+    if(!sorted)list=list.slice().sort((a,b)=>a[0]-b[0]);ln=buildLanes(list)}
+  else ln=lanesFromEd(sm);
+  const pos0=-bm*4;
+  Object.assign(G,{on:true,paused:false,fromEd:!!fromEd,forceBot:!!forceBot,ended:false,dead:false,custom:custom||null,render:!!render,virt:render?-bm*4:null,bpm,name:custom?custom.name:chart.name,vg:null,
+    T:ln.T,L:ln.L,St:ln.St,lastEnd:ln.last,head:new Int32Array(NL),dstart:new Int32Array(NL),hold:new Int32Array(NL).fill(-1),
+    curLag:Float64Array.from({length:NL},()=>Math.random()*S.botLag),bk:new Int32Array(20),bkLast:Math.floor(pos0/50),nps:0,npsMax:0,
+    score:0,miss:0,combo:0,maxCombo:0,health:1,hits:{sick:0,good:0,bad:0,shit:0},accSum:0,accN:0,
+    pos:pos0,beat:-99,zoom:0,icon:0,sine:0,pop:{txt:"",c:"#fff",y:330,life:0,combo:0},pp:[4,4],pt:[0,0],glow:Array(NL).fill(0),press:new Array(NK).fill(0),keys:new Array(NK).fill(false),
+    bot:S.botplay||!!forceBot,usedBot:S.botplay||!!forceBot,start:AC.currentTime+bm*4/1000});
+  G.sch=render?null:{start:G.start,next:0};
+  if(custom&&!render){ // real song audio replaces the synth backing track (no audio = silent, used by the stress test)
+    G.sch=null;
+    const mk=(buf)=>{const s=AC.createBufferSource(),gn=AC.createGain();s.buffer=buf;s.connect(gn);gn.connect(M);s.start(G.start);return gn};
+    if(custom.inst)mk(custom.inst);if(custom.voices)G.vg=mk(custom.voices);
+  }
+  if(!render){for(let i=0;i<4;i++)tone(i===3?880:440,AC.currentTime+i*bm/1000,.1,"square",.12);
+  mode="game";edc.hidden=true;show(null)}
+}
+function rate(d){d=Math.abs(d);return d<=W.sick?"sick":d<=W.good?"good":d<=W.bad?"bad":"shit"}
+function addBk(){const b=Math.floor(G.pos/50);G.bk[((b%20)+20)%20]++}
+function hitIdx(l,i,diff){
+  G.St[l][i]=1;const r=rate(diff);addBk();
+  G.hits[r]++;G.score+=PTS[r];G.accSum+=ACCW[r];G.accN++;
+  const c=++G.combo;if(c>G.maxCombo)G.maxCombo=c;
+  G.health=Math.min(2,G.health+(r==="sick"?.03:r==="good"?.02:.01)-(r==="shit"?.02:0));
+  G.glow[l]=.15;G.pp[1]=(l-NK)%4;G.pt[1]=.32;const p=G.pop;p.txt=RTXT[r];p.c=RCOL[r];p.y=330;p.life=.6;p.combo=c;
+  if(!G.custom&&!G.render)leadTone(l);if(G.vg)G.vg.gain.value=1;
+  if(G.L[l][i]>0)G.hold[l]=i;
+}
+function missIdx(l,i){
+  G.St[l][i]=2;if(G.vg)G.vg.gain.value=0;G.miss++;G.combo=0;G.score-=10;G.accN++;G.health-=.0475;
+  G.pp[1]=5;G.pt[1]=.5;const p=G.pop;p.txt="Miss";p.c="#ff3b3b";p.y=330;p.life=.5;p.combo=0;
+}
+function press(l){
+  G.keys[l]=true;G.press[l]=1;if(G.bot)return;
+  const ln=NK+l,T=G.T[ln],i=G.head[ln];
+  if(i<T.length&&Math.abs(T[i]-G.pos)<=W.shit){
+    let j=i,n=S.spamIn?S.spamN:1;
+    do{hitIdx(ln,j,G.pos-T[j]);j++}while(--n>0&&j<T.length&&Math.abs(T[j]-G.pos)<=W.shit);
+    G.head[ln]=j}
+}
+function release(l){G.keys[l]=false;G.press[l]=0}
+
+function update(dt){
+  const pos=G.pos=G.virt!==null?G.virt:(AC.currentTime-G.start)*1000,bm=60000/G.bpm;
+  if(G.sch)runSched(G.sch,pos);
+  const b=Math.floor(pos/bm);if(b!==G.beat){G.beat=b;G.icon=1;if(b>=0&&b%4===0)G.zoom=.035}
+  G.zoom=Math.max(0,G.zoom-dt*.08);G.icon=Math.max(0,G.icon-dt*4);G.sine+=180*dt;
+  for(let i=0;i<8;i++)G.glow[i]=Math.max(0,G.glow[i]-dt);
+  G.pt[0]-=dt;G.pt[1]-=dt;
+  // NPS: 20 buckets of 50ms = the last second, no per-note allocation
+  const nb=Math.floor(pos/50);
+  if(G.bkLast<nb){for(let k=Math.max(G.bkLast+1,nb-19);k<=nb;k++)G.bk[((k%20)+20)%20]=0;G.bkLast=nb}
+  // each lane only touches its next pending notes (O(notes hit this frame), never O(all notes))
+  for(let l=0;l<NL;l++){
+    const T=G.T[l],n=T.length;let h=G.head[l];
+    if(l<NK){while(h<n&&T[h]<=pos){G.St[l][h]=1;G.glow[l]=.15;G.pp[0]=l%4;G.pt[0]=.32;if(!G.custom&&!G.render)leadTone(l);if(G.L[l][h]>0)G.hold[l]=h;h++}}
+    else if(G.bot){
+      // bot: all notes due this frame are scored in one tight loop with local counters (28,000+ notes per frame at 1M NPS)
+      let lag=G.curLag[l];
+      if(h<n&&pos>=T[h]+lag){
+        const Ln=G.L[l],St=G.St[l],bl=S.botLag;let hs=0,hg=0,hb=0,hx=0,pts=0,acc=0,hp=0,cnt=0,last=lag;
+        do{
+          last=lag;
+          if(lag<=45){hs++;pts+=350;acc+=1;hp+=.03}else if(lag<=90){hg++;pts+=200;acc+=.67;hp+=.02}else if(lag<=135){hb++;pts+=100;acc+=.34;hp+=.01}else{hx++;pts+=50;acc+=.1;hp-=.01}
+          St[h]=1;if(Ln[h]>0)G.hold[l]=h;h++;cnt++;lag=Math.random()*bl;
+        }while(h<n&&pos>=T[h]+lag);
+        const H=G.hits;H.sick+=hs;H.good+=hg;H.bad+=hb;H.shit+=hx;G.score+=pts;G.accSum+=acc;G.accN+=cnt;
+        G.combo+=cnt;if(G.combo>G.maxCombo)G.maxCombo=G.combo;G.health=Math.min(2,G.health+hp);
+        const nb=Math.floor(pos/50);G.bk[((nb%20)+20)%20]+=cnt;
+        G.glow[l]=.15;G.pp[1]=(l-NK)%4;G.pt[1]=.32;const p=G.pop,r=rate(last);p.txt=RTXT[r];p.c=RCOL[r];p.y=330;p.life=.6;p.combo=G.combo;
+        if(!G.custom&&!G.render)leadTone(l);if(G.vg)G.vg.gain.value=1;
+      }
+      G.curLag[l]=lag;
+    }
+    else{while(h<n&&T[h]<pos-W.shit){missIdx(l,h);h++}}
+    G.head[l]=h;
+    const hi=G.hold[l];
+    if(hi>=0){
+      const end=T[hi]+G.L[l][hi];
+      if(pos>=end){G.hold[l]=-1;if(l>=NK)G.score+=50}
+      else if(l>=NK&&!G.bot&&!G.keys[l-NK]){G.hold[l]=-1;G.St[l][hi]=3;G.combo=0;G.health-=.05}
+      else{G.glow[l]=.1;{const sd=l<NK?0:1;G.pp[sd]=(l%NK)%4;G.pt[sd]=.2}if(l>=NK)G.health=Math.min(2,G.health+dt*.04)}
+    }
+  }
+  let s=0;for(let k=0;k<20;k++)s+=G.bk[k];G.nps=s;if(s>G.npsMax)G.npsMax=s;
+  if(G.bot){G.health=Math.max(G.health,.05);for(let l=0;l<NK;l++)G.press[l]=0}
+  const p=G.pop;if(p.life>0){p.life-=dt;p.y-=dt*40}
+  if(G.health<=0&&!G.bot&&!G.ended){endGame(true)}
+  else if(pos>G.lastEnd+1500&&!G.ended){if(G.render)G.ended=true;else endGame(false)}
+}
+function endGame(dead){
+  G.ended=true;G.dead=dead;G.on=false;M.gain.value=0;
+  const acc=G.accN?G.accSum/G.accN*100:0;
+  let best="";
+  if(!dead&&!G.usedBot){const k="pyschosast.best."+G.name,old=lsGet(k)||0;if(G.score>old){lsSet(k,G.score);best="<br>NEW HIGH SCORE!"}}
+  $("rTitle").textContent=dead?"BLUEBALLED":"SONG COMPLETE";
+  $("rBody").innerHTML=`${G.name.replace(/[<>&]/g,"")}<br>Score: ${G.score} &bull; Misses: ${G.miss} &bull; Accuracy: ${acc.toFixed(2)}%<br>`+
+    `Sick ${G.hits.sick} &bull; Good ${G.hits.good} &bull; Bad ${G.hits.bad} &bull; Shit ${G.hits.shit}<br>Max combo: ${G.maxCombo} &bull; Max NPS: ${G.npsMax}`+
+    (G.usedBot?`<br><span style="color:#ffb347">${G.forceBot?"Botplay demo":"Botplay used"} (bot lag ${S.botLag}ms): score not saved</span>`:best);
+  show("results");
+}
+function ratingName(a){return a>=100?"Perfect!!":a>=90?"Sick!":a>=80?"Great":a>=70?"Good":a>=60?"Meh":a>=50?"Bruh":a>=40?"Bad":a>=20?"Shit":"You Suck!"}
+
+/* ---------- drawing ---------- */
+function T(txt,x,y,size,align,col,stroke){g.font=`bold ${size}px ${FONT}`;g.textAlign=align||"left";g.textBaseline="middle";
+  if(stroke!==false){g.lineWidth=Math.max(3,size/6);g.strokeStyle="#000";g.lineJoin="round";g.strokeText(txt,x,y)}g.fillStyle=col||"#fff";g.fillText(txt,x,y)}
+function arrow(c,x,y,sz,lane,fill,stroke,alpha){
+  c.save();c.translate(x,y);c.rotate([Math.PI,Math.PI/2,-Math.PI/2,0][lane%4]);c.globalAlpha=alpha==null?1:alpha;
+  const a=sz/2;c.beginPath();c.moveTo(a,0);c.lineTo(-a*.2,-a);c.lineTo(-a*.2,-a*.45);c.lineTo(-a,-a*.45);c.lineTo(-a,a*.45);c.lineTo(-a*.2,a*.45);c.lineTo(-a*.2,a);c.closePath();
+  if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.lineWidth=5;c.strokeStyle=stroke;c.lineJoin="round";c.stroke()}c.restore();
+}
+let BGG=null;
+function bg(t){
+  if(!BGG){BGG=g.createLinearGradient(0,0,0,720);BGG.addColorStop(0,"#1b1038");BGG.addColorStop(1,"#0a0716")}
+  g.fillStyle=BGG;g.fillRect(0,0,1280,720);
+  g.globalAlpha=.12;g.fillStyle="#fff";for(let i=0;i<14;i++){const x=((i*140+t*20)%1500)-110;g.fillRect(x,0,40,720)}g.globalAlpha=1;
+}
+function icon(x,y,col,sad,sc){g.save();g.translate(x,y);g.scale(sc,sc);g.fillStyle=col;g.strokeStyle="#000";g.lineWidth=5;g.beginPath();g.arc(0,0,38,0,7);g.fill();g.stroke();
+  g.fillStyle="#000";g.fillRect(-16,-12,8,14);g.fillRect(8,-12,8,14);g.beginPath();g.lineWidth=5;
+  if(sad){g.arc(0,26,13,Math.PI*1.1,Math.PI*1.9)}else{g.arc(0,8,16,.15*Math.PI,.85*Math.PI)}g.stroke();g.restore()}
+function tailRect(l,x,c,top,h,dir,alpha){
+  if(!(top<780&&top+h>-60))return;
+  if(SKIN.hold[l%4]){drawHold(l%4,x,top,h,dir,alpha)}
+  else{const hw=Math.max(3,14*LW/112);g.globalAlpha=alpha*.85;g.fillStyle=c;g.fillRect(x-hw,top,hw*2,h);g.strokeStyle="#000";g.lineWidth=3;g.strokeRect(x-hw,top,hw*2,h);g.globalAlpha=1}
+}
+function drawGame(){
+  const pos=G.pos,sp=S.speed*.45,dir=S.down?-1:1,sy=S.down?600:80;
+  const Y=t=>sy+dir*(t-pos)*sp;
+  g.save();const z=1+G.zoom;g.translate(640,360);g.scale(z,z);g.translate(-640,-360);
+  bg(pos/1000);
+  if(S.charOn){const bop=G.icon,t=pos/1000;g.globalAlpha=S.charAlpha;
+    drawSide(0,g,314,700,430,G.pt[0]>0?G.pp[0]:4,bop,t);drawSide(1,g,966,700,430,G.pt[1]>0?G.pp[1]:4,bop,t);g.globalAlpha=1}
+  if(COARSE){const cw=1280/NK;for(let l=0;l<NK;l++){if(G.press[l]){g.globalAlpha=.16;g.fillStyle=COL[l%4];g.fillRect(l*cw,0,cw,720);g.globalAlpha=1}}
+    g.globalAlpha=.07;g.fillStyle="#fff";for(let i=1;i<NK;i++)g.fillRect(i*cw-1,0,2,720);g.globalAlpha=1}
+  // strums
+  for(let l=0;l<NL;l++){
+    const x=strumX(l),c=COL[l%4],pl=l>=NK,pr=pl&&G.press[l-NK],gl=G.glow[l]>0,f=LW/112;
+    const sk=SKIN.strum[l%4];
+    if(sk){const im=(gl&&SKIN.confirm[l%4])||(pr&&SKIN.press[l%4])||sk;g.drawImage(im,x-im.width*f/2,sy-im.height*f/2,im.width*f,im.height*f)}
+    else{
+    if(gl){g.fillStyle=c;g.globalAlpha=.35;g.beginPath();g.arc(x,sy,64*f,0,7);g.fill();g.globalAlpha=1}
+    arrow(g,x,sy,96*f,l,gl?c:pr?"#444":null,gl?"#fff":pr?c:"#8a8a99",1)}
+  }
+  // notes: per lane. Start at the first note that can still be seen, walk only the visible window, and in dense runs
+  // jump over notes that would land on the same few pixels with a binary search (so 1,000,000 notes per second costs ~ the same as 100)
+  const VIS=720+130,GAP=6,gapMs=GAP/sp;
+  for(let l=0;l<NL;l++){
+    const T=G.T[l],Ln=G.L[l],St=G.St[l],n=T.length,x=strumX(l),c=COL[l%4],spr=SPR[l%4],hl=G.hold[l];
+    if(hl>=0){const y2=sy+dir*(T[hl]+Ln[hl]-pos)*sp;tailRect(l,x,c,Math.min(sy,y2),Math.abs(y2-sy),dir,1)}
+    let i=(l<NK||G.bot)?G.head[l]:lb(T,pos-250);
+    let lastY=-1e9,fade=1;
+    while(i<n){
+      const ahead=(T[i]-pos)*sp;if(ahead>VIS)break;
+      const st=St[i];
+      if(st===1){i++;continue}
+      const y=sy+dir*ahead,len=Ln[i];
+      if(len>0){const y2=sy+dir*(T[i]+len-pos)*sp;tailRect(l,x,c,Math.min(y,y2),Math.abs(y2-y),dir,st>1?.35:1);fade=1;g.globalAlpha=1}
+      if((len>0||Math.abs(y-lastY)>=GAP)&&y>-80&&y<800){const a=st>1?.35:1;if(a!==fade){g.globalAlpha=a;fade=a}g.drawImage(spr,x-LW/2,y-LW/2,LW,LW);lastY=y}
+      if(len===0&&i+1<n&&T[i+1]-T[i]<gapMs)i=lb(T,T[i]+gapMs,i+1);else i++;
+    }
+    if(fade!==1)g.globalAlpha=1;
+  }
+  // rating pop (single reusable object)
+  const pp=G.pop;if(pp.life>0){g.globalAlpha=clamp(pp.life*3,0,1);T(pp.txt,640,pp.y,40,"center",pp.c);if(pp.combo>=5)T(String(pp.combo),640,pp.y+40,34,"center","#fff");g.globalAlpha=1}
+  // health bar
+  const hy=S.down?60:660,bx=340,bw=600,hp=clamp(G.health/2,0,1);
+  g.fillStyle="#000";g.fillRect(bx-6,hy-12,bw+12,28);g.fillStyle="#ff3355";g.fillRect(bx,hy-6,bw,16);g.fillStyle="#66ff66";g.fillRect(bx+bw*(1-hp),hy-6,bw*hp,16);
+  const ix=bx+bw*(1-hp),ps=1+G.icon*.18;icon(ix-40,hy,"#4aa8ff",hp<.2,ps);icon(ix+40,hy,"#ff5f5f",hp>.8,ps);
+  const acc=G.accN?G.accSum/G.accN*100:0;
+  T(`NPS: ${G.nps} (Max ${G.npsMax}) | Score: ${G.score} | Misses: ${G.miss} | Rating: ${G.accN?ratingName(acc)+" ("+acc.toFixed(2)+"%)":"?"}`,640,hy+(S.down?-44:44),20,"center");
+  if(G.bot){const a=1-Math.sin(Math.PI*G.sine/180);g.globalAlpha=clamp(a,0,1);T("BOTPLAY",640,S.down?560:130,44,"center","#fff");g.globalAlpha=1;
+    T(`bot lag ${S.botLag}ms`,640,S.down?526:164,16,"center","#cfc0ee")}
+  g.restore();
+  // countdown
+  const bm=60000/G.bpm,b=Math.floor(pos/bm);
+  if(b>=-4&&b<0){const k=b+4;T(["3","2","1","GO!"][k],640,360,110,"center",k===3?"#7dff7d":"#fff")}
+  T(`${G.name} - ${ENGINE} v${VERSION}`,14,706,16,"left","#cfc0ee");
+  if(!G.render){T("FPS "+FPSV,14,24,16,"left","#7dffa0");T(RAMT,14,46,16,"left",ramCol())}
+  T(COARSE?"Tap the screen columns as lanes":`6: botplay  7: chart editor  Esc: pause`,1266,706,14,"right","#8c7fb0");
+}
+
+/* ---------- chart editor ---------- */
+const E={top:0,play:false,st:null,drag:null,hover:null,lastStep:-1,erase:false,armed:false,sig:""};
+const GY=40,CH=28,ROWS=24;
+function status(t){$("status").textContent=t}
+function syncEdUI(){$("eKeys").value=NK;$("eName").value=chart.name;$("eBpm").value=chart.bpm;$("eSec").value=Math.round(chart.steps/16)}
+function openEditor(){
+  if(G.on){G.on=false}if(M)M.gain.value=0;
+  mode="edit";edc.hidden=false;show("edui");syncEdUI();E.top=0;E.play=false;E.sig="";status("");
+}
+function edStop(){E.play=false;E.sig="";if(M)M.gain.value=0}
+function edPlay(){
+  if(E.play){edStop();return}
+  ac();newMaster();const sm=stepMs(),s0=Math.floor(E.top)+(E.top%1?1:0);
+  E.st={start:AC.currentTime-s0*sm/1000,next:s0};E.lastStep=s0-1;E.play=true;
+}
+function cellAt(mx,my){
+  const col=Math.floor((mx-GX)/CW),step=Math.floor(E.top+(my-GY)/CH);
+  if(col<0||col>=NL||my<GY||my>GY+ROWS*CH||step<0||step>=chart.steps)return null;return{col,step};
+}
+function mpos(e){const r=edc.getBoundingClientRect();return[(e.clientX-r.left)*1280/r.width,(e.clientY-r.top)*720/r.height]}
+// --- note store operations (binary search + typed array copies, no per-note objects) ---
+const capOf=a=>a.byteOffset===0?a.buffer.byteLength>>3:a.length;
+// inserts and erases work inside spare capacity (a memmove of the tail, no new array), so one click on a 5M note lane stays instant
+function tapInsert(l,x){const a=ED.t[l],n=a.length,i=lb(a,x);let b;
+  if(capOf(a)>n){b=new Float64Array(a.buffer,0,n+1);b.copyWithin(i+1,i,n);b[i]=x}
+  else{const buf=new Float64Array(n+1+(n>>2)+16);buf.set(a.subarray(0,i));buf[i]=x;buf.set(a.subarray(i),i+1);b=buf.subarray(0,n+1)}
+  ED.t[l]=b;ED.ver++}
+function tapRemoveRange(l,lo,hi){const a=ED.t[l],i=lb(a,lo),j=lb(a,hi);if(j<=i)return 0;a.copyWithin(i,j);ED.t[l]=a.subarray(0,a.length-(j-i));ED.ver++;return j-i}
+function addHold(l,t,len){const h=ED.h[l],i=h.findIndex(q=>q[0]>t);if(i<0)h.push([t,len]);else h.splice(i,0,[t,len]);ED.ver++}
+function cellHas(col,step){const a=ED.t[col],i=lb(a,step);return(i<a.length&&a[i]<step+1)||ED.h[col].some(h=>h[0]<step+1&&h[0]+h[1]>=step)}
+function cellErase(col,step){
+  let n=tapRemoveRange(col,step,step+1);
+  const hs=ED.h[col],keep=hs.filter(h=>!(h[0]<step+1&&h[0]+h[1]>=step));
+  if(keep.length!==hs.length){n+=hs.length-keep.length;ED.h[col]=keep;ED.ver++}
+  return n;
+}
+const ub=(a,x)=>{let lo=0,h=a.length;while(lo<h){const m=(lo+h)>>1;if(a[m]<=x)lo=m+1;else h=m}return lo};
+function mergeTaps(l,nw){ // nw is sorted. Fast paths for empty lane / append / prepend, otherwise only the overlapping part is merged
+  const a=ED.t[l],n=a.length,m=nw.length;if(!m)return;
+  if(!n)ED.t[l]=nw;
+  else if(a[n-1]<=nw[0]){const b=new Float64Array(n+m);b.set(a);b.set(nw,n);ED.t[l]=b}
+  else if(nw[m-1]<=a[0]){const b=new Float64Array(n+m);b.set(nw);b.set(a,m);ED.t[l]=b}
+  else{
+    const i0=lb(a,nw[0]),i1=ub(a,nw[m-1]),b=new Float64Array(n+m);
+    b.set(a.subarray(0,i0));let i=i0,j=0,k=i0;
+    while(i<i1&&j<m)b[k++]=a[i]<=nw[j]?a[i++]:nw[j++];
+    while(i<i1)b[k++]=a[i++];while(j<m)b[k++]=nw[j++];
+    b.set(a.subarray(i1),k);ED.t[l]=b;
+  }
+  ED.ver++}
+function removeBatch(l,nw){ // in place: nothing is allocated
+  const a=ED.t[l],n=a.length,m=nw.length;if(!m||!n)return;
+  let i=lb(a,nw[0]),j=0,k=i;
+  while(i<n){
+    if(j>=m){a.copyWithin(k,i,n);k+=n-i;break}
+    if(a[i]===nw[j]){i++;j++}else if(nw[j]<a[i])j++;else a[k++]=a[i++];
+  }
+  ED.t[l]=a.subarray(0,k);ED.ver++}
+// spam is generated in two passes (count per lane, then fill exact-size arrays), so 40M notes need no growing and no copies.
+// The random pattern uses a seeded generator, so Undo can rebuild the identical batch from a few numbers instead of keeping it.
+function spamBuild(P){
+  const {pat,s0,dstep,n,base,lane,seed}=P,nk=P.nk,C=new Int32Array(2*nk);
+  if(pat==="chord"){for(let l=0;l<nk;l++)C[base+l]=n}
+  else if(pat==="jack")C[base+lane]=n;
+  else if(pat==="trill"){C[base+lane]+=(n+1)>>1;C[base+(lane+1)%nk]+=n>>1}
+  else if(pat==="stairs"){const q=Math.floor(n/nk),r=n%nk;for(let i=0;i<nk;i++)C[base+(lane+i)%nk]=q+(i<r?1:0)}
+  else{let x=seed|0||1;for(let i=0;i<n;i++){x^=x<<13;x^=x>>>17;x^=x<<5;C[base+((x>>>0)%nk)]++}}
+  const A=[];for(let l=0;l<2*nk;l++)A.push(new Float64Array(C[l]));
+  if(pat==="chord"){for(let l=0;l<nk;l++){const a=A[base+l];for(let i=0;i<n;i++)a[i]=s0+i*dstep}}
+  else if(pat==="jack"){const a=A[base+lane];for(let i=0;i<n;i++)a[i]=s0+i*dstep}
+  else if(pat==="trill"){const a0=A[base+lane],a1=A[base+(lane+1)%nk];let p=0,q=0;
+    for(let i=0;i<n;i++){const t=s0+i*dstep;if(i&1){if(a1===a0)a0[p++]=t;else a1[q++]=t}else a0[p++]=t}}
+  else if(pat==="stairs"){const idx=new Int32Array(2*nk);let l=lane;for(let i=0;i<n;i++){A[base+l][idx[base+l]++]=s0+i*dstep;if(++l===nk)l=0}}
+  else{const idx=new Int32Array(2*nk);let x=seed|0||1;for(let i=0;i<n;i++){x^=x<<13;x^=x>>>17;x^=x<<5;const l=base+((x>>>0)%nk);A[l][idx[l]++]=s0+i*dstep}}
+  return A;
+}
+edc.addEventListener("contextmenu",e=>e.preventDefault());
+edc.addEventListener("pointerdown",e=>{
+  const c=cellAt(...mpos(e));if(!c)return;
+  if(E.armed){doSpam(c);return}
+  if(e.button===2||E.erase||cellHas(c.col,c.step)){cellErase(c.col,c.step);return}
+  ac();if(!M)newMaster();E.drag={col:c.col,s0:c.step,len:0};M.gain.value=.9;leadTone(c.col);
+});
+edc.addEventListener("pointermove",e=>{
+  const c=cellAt(...mpos(e));E.hover=c;
+  if(E.drag&&c){E.drag.len=clamp(c.step-E.drag.s0,0,chart.steps-1-E.drag.s0)}
+});
+function dragCommit(){const d=E.drag;E.drag=null;if(!d)return;if(d.len>0)addHold(d.col,d.s0,d.len);else tapInsert(d.col,d.s0)}
+addEventListener("pointerup",dragCommit);addEventListener("pointercancel",dragCommit);
+const scr=d=>{if(!E.play)E.top=clamp(E.top+d,0,chart.steps-1)};
+$("eUp").onclick=()=>scr(-4);$("eDown").onclick=()=>scr(4);
+$("eSecP").onclick=()=>scr(-16);$("eSecN").onclick=()=>scr(16);
+$("eErase").onclick=()=>{E.erase=!E.erase;$("eErase").textContent="Erase mode: "+(E.erase?"ON":"OFF")};
+edc.addEventListener("wheel",e=>{e.preventDefault();if(!E.play)E.top=clamp(E.top+Math.sign(e.deltaY)*4,0,chart.steps-1)},{passive:false});
+function drawEd(){
+  const c=eg,sm=stepMs();
+  if(E.play){
+    const cur=(AC.currentTime-E.st.start)*1000/sm;runSched(E.st,cur*sm);
+    const prev=E.lastStep;E.lastStep=cur;
+    for(let l=0;l<NL;l++){const a=ED.t[l],i=lb(a,prev);let hit=i<a.length&&a[i]<=cur;
+      if(!hit)for(const h of ED.h[l]){if(h[0]>prev&&h[0]<=cur){hit=true;break}}
+      if(hit)leadTone(l)}
+    E.top=Math.max(0,cur-4);E.cur=cur;
+    if(cur>=chart.steps){edStop();E.top=0}
+  }else{
+    // idle editor costs nothing: only redraw when something visible changed
+    const d=E.drag,sig=E.top+"|"+(E.hover?E.hover.col+","+E.hover.step:"")+"|"+ED.ver+"|"+(d?d.col+","+d.s0+","+d.len:"")+"|"+chart.steps+"|"+chart.bpm;
+    if(sig===E.sig)return;E.sig=sig;
+  }
+  c.clearRect(0,0,1280,720);c.fillStyle="#14101f";c.fillRect(0,0,1280,720);
+  c.save();c.beginPath();c.rect(GX-70,GY,CW*NL+70,ROWS*CH);c.clip();
+  const first=Math.floor(E.top);
+  for(let step=first;step<first+ROWS+2&&step<chart.steps;step++){
+    const y=GY+(step-E.top)*CH;
+    for(let col=0;col<NL;col++){c.fillStyle=(step+col)%2?"#1d1830":"#241e3a";c.fillRect(GX+col*CW,y,CW,CH)}
+    c.fillStyle=step%16===0?"#fff":step%4===0?"#7a6aa8":"#3a3158";c.fillRect(GX,y,CW*NL,step%16===0?3:1);
+    if(step%4===0){c.fillStyle="#9d8fc4";c.font=`bold 14px ${FONT}`;c.textAlign="right";c.textBaseline="middle";c.fillText(String(step),GX-10,y+CH/2)}
+    if(step%16===0){c.fillStyle="#ffd166";c.font=`bold 14px ${FONT}`;c.textAlign="right";c.fillText("SEC "+(step/16),GX-52,y+CH/2)}
+  }
+  c.fillStyle="#fff";c.fillRect(GX+NK*CW-2,GY,4,ROWS*CH);
+  // notes: binary search to the visible window; dense runs are skipped with more binary searches (one sprite per ~3px per lane)
+  const ys=E.top,ye=E.top+ROWS+1,SZ=Math.min(CH*.95,CW),thrStep=3/CH,hw=Math.min(8,CW/2-1);
+  for(let l=0;l<NL;l++){
+    const x=GX+l*CW+CW/2,col=COL[l%4],spr=SPR[l%4],a=ED.t[l],n=a.length;
+    let i=lb(a,ys-1);
+    while(i<n&&a[i]<=ye){
+      const y=GY+(a[i]-E.top)*CH+CH/2;
+      c.drawImage(spr,x-SZ/2,y-SZ/2,SZ,SZ);
+      const thr=a[i]+thrStep;let j=i+1;if(j<n&&a[j]<thr)j=lb(a,thr,j);i=j;
+    }
+    for(const h of ED.h[l]){
+      if(h[0]>ye)break;if(h[0]+h[1]<ys-1)continue;
+      const y=GY+(h[0]-E.top)*CH+CH/2;
+      c.fillStyle=col;c.globalAlpha=.7;c.fillRect(x-hw,y,hw*2,h[1]*CH);c.globalAlpha=1;
+      c.drawImage(spr,x-SZ/2,y-SZ/2,SZ,SZ);
+    }
+  }
+  if(E.drag){const d=E.drag,x=GX+d.col*CW+CW/2,y=GY+(d.s0-E.top)*CH+CH/2;
+    if(d.len>0){c.fillStyle=COL[d.col%4];c.globalAlpha=.5;c.fillRect(x-hw,y,hw*2,d.len*CH);c.globalAlpha=1}
+    c.globalAlpha=.6;c.drawImage(SPR[d.col%4],x-SZ/2,y-SZ/2,SZ,SZ);c.globalAlpha=1}
+  if(E.hover&&!E.play){c.strokeStyle="#fff";c.lineWidth=2;c.strokeRect(GX+E.hover.col*CW,GY+(E.hover.step-E.top)*CH,CW,CH)}
+  if(E.play){const y=GY+(E.cur-E.top)*CH;c.fillStyle="#ff3355";c.fillRect(GX,y,CW*NL,3)}
+  c.restore();
+  c.strokeStyle="#fff";c.lineWidth=3;c.strokeRect(GX,GY,CW*NL,ROWS*CH);
+  c.fillStyle="#fff";c.font=`bold 18px ${FONT}`;c.textAlign="center";c.textBaseline="middle";
+  c.fillText("OPPONENT",GX+NK*CW/2,GY-18);c.fillText("PLAYER",GX+NK*CW*1.5,GY-18);
+  const hs=E.hover?E.hover.step:Math.floor(E.top);
+  c.textAlign="left";c.fillStyle="#cfc0ee";c.font=`bold 16px ${FONT}`;
+  c.textAlign="right";c.fillStyle=ramCol();c.fillText(RAMT,1260,700);
+  c.textAlign="left";c.fillStyle="#cfc0ee";
+  c.fillText(`Step ${hs}  Beat ${(hs/4).toFixed(2)}  Time ${(hs*sm/1000).toFixed(2)}s  Notes ${edCount().toLocaleString("en-US")}`,20,700);
+}
+
+/* editor controls */
+$("eName").oninput=e=>{chart.name=e.target.value.slice(0,40)||"Untitled"};
+$("eBpm").onchange=e=>{edStop();chart.bpm=clamp(+e.target.value||150,40,300);e.target.value=chart.bpm};
+$("eSec").onchange=e=>{edStop();const s=clamp(Math.round(+e.target.value)||1,1,4000);e.target.value=s;chart.steps=s*16;
+  for(let l=0;l<NL;l++){const a=ED.t[l];ED.t[l]=a.slice(0,lb(a,chart.steps));ED.h[l]=ED.h[l].filter(h=>h[0]<chart.steps).map(h=>[h[0],Math.min(h[1],chart.steps-1-h[0])])}
+  ED.ver++;E.top=Math.min(E.top,chart.steps-1)};
+$("ePlay").onclick=edPlay;
+$("eTest").onclick=()=>{edStop();saveChart();startGame(true)};
+const SAVE_MAX=150000; // browser storage is about 5 MB, bigger charts are not saved (Test chart still works)
+function saveChart(){return edCount()<=SAVE_MAX&&lsSet("pyschosast.chart",chartData())}
+$("eSave").onclick=()=>status(saveChart()?"Chart saved in this browser.":edCount()>SAVE_MAX?"Too many notes for browser storage, so it was not saved. Test chart still works.":"Could not save (storage blocked). Use Export JSON.");
+$("eLoad").onclick=()=>{const c=lsGet("pyschosast.chart");if(validChart(c)){edStop();setChart(c);E.top=0;syncEdUI();status("Chart loaded.")}else status("No saved chart found.")};
+function chartBlob(){ // big charts are written in chunks (flat format, never one giant string or one object per note)
+  if(edCount()<=SAVE_MAX)return JSON.stringify(chartData());
+  const parts=['{"name":'+JSON.stringify(chart.name)+',"bpm":'+chart.bpm+',"steps":'+chart.steps+',"keys":'+NK+',"flat":['];let first=true;
+  const flush=ch=>{if(!ch.length)return;parts.push((first?"":",")+ch.join(","));first=false};
+  for(let l=0;l<NL;l++){const a=ED.t[l];
+    for(let i=0;i<a.length;){const e=Math.min(a.length,i+100000),ch=[];for(;i<e;i++){ch.push(a[i],l,0)}flush(ch)}
+    for(const h of ED.h[l])flush([h[0],l,h[1]])}
+  parts.push("]}");return new Blob(parts,{type:"application/json"});
+}
+$("eExport").onclick=async()=>{try{if(edCount()>8e6){status("Too many notes to export as JSON ("+edCount().toLocaleString("en-US")+"). The limit is 8,000,000. Test chart and Render still work.");return}
+  await saveFile((chart.name||"chart").replace(/[^\w\- ]+/g,"")+".json",chartBlob());status("Exported.")}catch(e){status(e&&e.code==="declined"?"Export cancelled.":"Could not export here.")}};
+$("eImport").onclick=()=>$("eFile").click();
+/* ---------- BIN (this engine, binary) and FNFC (Friday Night Funkin' chart bundle: a zip with metadata.json + chart.json) ---------- */
+const TE=new TextEncoder(),TD=new TextDecoder();
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(parts){let c=0xFFFFFFFF;for(const u of parts)for(let i=0;i<u.length;i++)c=CRCT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(entries){ // a zip without compression (valid for every unzip tool and for Funkin')
+  const out=[],cd=[];let off=0,cdSize=0;
+  for(const e of entries){
+    const nm=TE.encode(e.name),size=e.parts.reduce((a,u)=>a+u.length,0),crc=crc32(e.parts);
+    const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);
+    lh.setUint32(14,crc,true);lh.setUint32(18,size,true);lh.setUint32(22,size,true);lh.setUint16(26,nm.length,true);
+    out.push(new Uint8Array(lh.buffer),nm,...e.parts);
+    const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);
+    ch.setUint32(16,crc,true);ch.setUint32(20,size,true);ch.setUint32(24,size,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cd.push(new Uint8Array(ch.buffer),nm);cdSize+=46+nm.length;off+=30+nm.length+size;
+  }
+  const ee=new DataView(new ArrayBuffer(22));ee.setUint32(0,0x06054b50,true);ee.setUint16(8,entries.length,true);ee.setUint16(10,entries.length,true);ee.setUint32(12,cdSize,true);ee.setUint32(16,off,true);
+  return new Blob([...out,...cd,new Uint8Array(ee.buffer)],{type:"application/zip"});
+}
+async function zipRead(buf){ // returns {name:Uint8Array}; supports stored and deflated entries
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=u.length-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error("this is not a zip file");
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const res={};
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error("broken zip");
+    const method=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=TD.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=u.subarray(ds,ds+csz);
+    if(method===0)res[name]=raw;
+    else if(method===8){if(typeof DecompressionStream==="undefined")throw new Error("this browser cannot unzip compressed files");
+      res[name]=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())}
+  }
+  return res;
+}
+const songId=()=>(chart.name||"song").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"")||"song";
+function binBlob(){
+  const nm=TE.encode(chart.name||""),hd=new DataView(new ArrayBuffer(19));
+  hd.setUint8(0,80);hd.setUint8(1,83);hd.setUint8(2,89);hd.setUint8(3,49); // "PSY1"
+  hd.setUint8(4,NK);hd.setUint32(5,chart.steps,true);hd.setFloat64(9,chart.bpm,true);hd.setUint16(17,nm.length,true);
+  const parts=[new Uint8Array(hd.buffer),nm];
+  for(let l=0;l<NL;l++){
+    const a=ED.t[l],h=ED.h[l],c=new DataView(new ArrayBuffer(4)),d=new DataView(new ArrayBuffer(4)),hf=new Float64Array(h.length*2);
+    c.setUint32(0,a.length,true);d.setUint32(0,h.length,true);h.forEach((q,i)=>{hf[i*2]=q[0];hf[i*2+1]=q[1]});
+    parts.push(new Uint8Array(c.buffer),a,new Uint8Array(d.buffer),hf);
+  }
+  return new Blob(parts,{type:"application/octet-stream"});
+}
+function loadBin(buf){
+  const dv=new DataView(buf);
+  if(buf.byteLength<19||dv.getUint8(0)!==80||dv.getUint8(1)!==83||dv.getUint8(2)!==89||dv.getUint8(3)!==49)throw new Error("not a Pyschosast .bin chart");
+  const k=dv.getUint8(4),steps=dv.getUint32(5,true),bpm=dv.getFloat64(9,true),nl=dv.getUint16(17,true);
+  if(k<1||k>32)throw new Error("bad key count");
+  let p=19;const name=TD.decode(new Uint8Array(buf,p,nl));p+=nl;
+  const t=[],h=[];
+  for(let l=0;l<2*k;l++){
+    const n=dv.getUint32(p,true);p+=4;t.push(new Float64Array(buf.slice(p,p+n*8)));p+=n*8;
+    const m=dv.getUint32(p,true);p+=4;const hf=new Float64Array(buf.slice(p,p+m*16));p+=m*16;
+    const hs=[];for(let i=0;i<m;i++)hs.push([hf[i*2],hf[i*2+1]]);h.push(hs);
+  }
+  applyKeys(k);chart.name=name||"Untitled";chart.bpm=clamp(bpm||150,40,300);chart.steps=clamp(steps||16,16,1e6);
+  ED.t=t;ED.h=h;ED.ver++;
+}
+const FNFC_MAX=3e6;
+function fnfcBlob(){
+  const total=edCount();if(total>FNFC_MAX)throw new Error("too many notes for FNFC (limit "+FNFC_MAX.toLocaleString("en-US")+"). Use Export BIN.");
+  const sm=stepMs(),T=new Float64Array(total),D=new Uint8Array(total),Ln=new Float64Array(total);let n=0;
+  for(let l=0;l<NL;l++){
+    const d=l>=NK?l-NK:l+NK; // Funkin' lanes: 0 to K-1 is the player, K to 2K-1 is the opponent
+    const a=ED.t[l];for(let i=0;i<a.length;i++){T[n]=a[i]*sm;D[n]=d;n++}
+    for(const h of ED.h[l]){T[n]=h[0]*sm;D[n]=d;Ln[n]=h[1]*sm;n++}
+  }
+  const idx=new Uint32Array(total);for(let i=0;i<total;i++)idx[i]=i;idx.sort((a,b)=>T[a]-T[b]||D[a]-D[b]);
+  const id=songId(),r=x=>+x.toFixed(4),chunks=[];
+  chunks.push(TE.encode('{"version":"2.0.0","scrollSpeed":{"default":'+S.speed.toFixed(1)+'},"events":[],"notes":{"normal":['));
+  for(let i=0;i<total;){const e=Math.min(total,i+50000),ss=[];for(;i<e;i++){const q=idx[i];ss.push(Ln[q]>0?`{"t":${r(T[q])},"d":${D[q]},"l":${r(Ln[q])}}`:`{"t":${r(T[q])},"d":${D[q]}}`)}
+    chunks.push(TE.encode((chunks.length>1?",":"")+ss.join(",")))}
+  chunks.push(TE.encode(']},"generatedBy":"Pyschosast Engine"}'));
+  const meta={version:"2.2.4",songName:chart.name||"Untitled",artist:"Unknown",charter:"Pyschosast Engine",looped:false,offsets:{instrumental:0,altInstrumentals:{},vocals:{},altVocals:{}},
+    playData:{songVariations:[],difficulties:["normal"],characters:{player:"bf",girlfriend:"gf",opponent:"dad",instrumental:"",altInstrumentals:[],opponentVocals:[],playerVocals:[]},stage:"mainStage",noteStyle:"funkin",ratings:{normal:1},previewStart:0,previewEnd:15000},
+    timeFormat:"ms",timeChanges:[{t:0,b:0,bpm:chart.bpm,n:4,d:4,bt:[4,4,4,4]}],generatedBy:"Pyschosast Engine"};
+  return zipStore([{name:id+"-metadata.json",parts:[TE.encode(JSON.stringify(meta,null,2))]},{name:id+"-chart.json",parts:chunks}]);
+}
+async function loadFnfc(buf){
+  const z=await zipRead(buf),names=Object.keys(z);
+  const cn=names.find(k=>/chart\.json$/i.test(k)),mn=names.find(k=>/metadata\.json$/i.test(k));
+  if(!cn)throw new Error("no chart.json inside this FNFC file");
+  const ch=JSON.parse(TD.decode(z[cn])),meta=mn?JSON.parse(TD.decode(z[mn])):{};
+  const diffs=ch.notes||{},dn=diffs.normal?"normal":Object.keys(diffs)[0];
+  if(!dn)throw new Error("this chart has no notes");
+  const list=diffs[dn];let maxd=0;for(const q of list)if(q.d>maxd)maxd=q.d;
+  const k=maxd<=7?4:clamp(Math.ceil((maxd+1)/2),1,32),bpm=clamp(+(meta.timeChanges&&meta.timeChanges[0]&&meta.timeChanges[0].bpm)||150,40,300),stepMsV=15000/bpm;
+  const notes=[];let end=0;
+  for(const q of list){const d=q.d|0,l=d<k?k+d:d-k,st=q.t/stepMsV,len=(+q.l||0)/stepMsV;notes.push([st,l,len>.01?len:0]);if(st+len>end)end=st+len}
+  applyKeys(k);setChart({name:meta.songName||"FNFC chart",bpm,steps:Math.max(16*8,Math.ceil(end/16+1)*16),keys:k,notes});
+}
+$("eFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const ext=(f.name.split(".").pop()||"").toLowerCase();
+    if(ext==="bin"){edStop();loadBin(await f.arrayBuffer())}
+    else if(ext==="fnfc"||ext==="zip"){edStop();await loadFnfc(await f.arrayBuffer())}
+    else{const c=JSON.parse(await f.text());
+      if(!Array.isArray(c.notes)&&Array.isArray(c.flat)){const fl=c.flat,nl=[];for(let i=0;i+2<fl.length;i+=3)nl.push([fl[i],fl[i+1],fl[i+2]]);c.notes=nl}
+      if(!validChart(c))throw new Error("not a chart");edStop();setChart(c)}
+    E.top=0;syncEdUI();status("Imported "+edCount().toLocaleString("en-US")+" notes from "+f.name+".");
+  }catch(err){status("Could not import: "+(err&&err.message||"invalid chart file")+".")}};
+$("eExportBin").onclick=async()=>{try{await saveFile(songId()+".bin",binBlob());status("Exported "+edCount().toLocaleString("en-US")+" notes as BIN.")}catch(e){status(e&&e.code==="declined"?"Export cancelled.":"Could not export here.")}};
+$("eExportFnfc").onclick=async()=>{try{status("Building FNFC...");await new Promise(r=>setTimeout(r,20));await saveFile(songId()+".fnfc",fnfcBlob());status("Exported FNFC (Funkin' chart bundle, normal difficulty, "+NK+" keys).")}catch(e){status(e&&e.code==="declined"?"Export cancelled.":"Could not export FNFC: "+(e&&e.message||e))}};
+$("eClear").onclick=()=>{edStop();edLoad([]);status("Chart cleared.")};
+$("eDefault").onclick=()=>{edStop();setChart(genChart());E.top=0;syncEdUI();status("Default chart restored.")};
+$("eBack").onclick=()=>{edStop();saveChart();toMenu()};
+
+/* spam tab */
+function edTab(spam){if(!spam&&E.armed)spamArm(false);$("tabChart").hidden=spam;$("spamTab").hidden=!spam;$("tabC").classList.toggle("on",!spam);$("tabS").classList.toggle("on",spam)}
+$("tabC").onclick=()=>edTab(false);$("tabS").onclick=()=>edTab(true);
+let lastSpam=null; // the last spam batch, one sorted Float64Array per lane, kept for Undo
+function spamArm(on){E.armed=on;$("sStart").classList.toggle("on",on);$("sStart").textContent=on?"Click the chart... (cancel)":"Start spam";
+  $("sInfo").textContent=on?"Click or tap the cell where the spam starts.":"";edc.style.cursor=on?"crosshair":""}
+$("sStart").onclick=()=>{edStop();spamArm(!E.armed)};
+function doSpam(c){
+  // exact timing: notes sit at fractional steps, so 800 notes per second are 800 separate notes (not stacked on one grid cell)
+  const pat=$("sPat").value,nps=Math.max(1,+$("sNps").value||8),secs=Math.max(.001,+$("sLen").value||2),
+    sps=1000/stepMs(),base=c.col>=NK?NK:0,lane=c.col%NK,per=pat==="chord"?NK:1,
+    cnt=Math.max(1,Math.round(nps*secs)),dstep=sps/nps;
+  let n=Math.min(cnt,Math.max(0,Math.ceil((chart.steps-c.step)/dstep)));
+  while(n>0&&c.step+(n-1)*dstep>=chart.steps)n--;while(n<cnt&&c.step+n*dstep<chart.steps)n++;
+  const P={pat,s0:c.step,dstep,n,base,lane,nk:NK,seed:(Math.random()*4294967295)|1};
+  const t0=performance.now();let placed=0;
+  if(n>0){const A=spamBuild(P);for(let l=0;l<NL;l++){if(A[l].length){mergeTaps(l,A[l]);placed+=A[l].length}}lastSpam=P}
+  else lastSpam=null;
+  spamArm(false);
+  const asked=n>0?cnt*per:0,ms=Math.round(performance.now()-t0);
+  status(placed?`Spam placed: ${placed.toLocaleString("en-US")} notes (${nps.toLocaleString("en-US")} per second) from step ${c.step} in ${ms} ms.`+(n<cnt?" The chart ended before all of them fit, so some were not placed. Add sections to fit more.":""):"Nothing placed: that is past the end of the chart.")
+};
+$("sUndo").onclick=()=>{
+  if(!lastSpam){status("No spam to undo.");return}
+  const A=spamBuild(lastSpam);let n=0;for(let l=0;l<NL;l++){if(A[l].length){removeBatch(l,A[l]);n+=A[l].length}}
+  status(`Removed ${n.toLocaleString("en-US")} spam notes.`);lastSpam=null;
+};
+
+/* ---------- menus ---------- */
+function show(id){["menu","opts","songs","chars","fonts","skin","render","pause","results","edui"].forEach(k=>$(k).hidden=k!==id)}
+function toMenu(){mode="menu";G.on=false;edc.hidden=true;if(M)M.gain.value=0;show("menu")}
+function refreshOpts(){$("oBot").textContent=S.botplay?"ON":"OFF";$("oLag").textContent=S.botLag;$("oSpd").textContent=S.speed.toFixed(1);$("oDown").textContent=S.down?"ON":"OFF";$("oSpm").textContent=S.spamIn?"ON":"OFF";$("oSpn").textContent=S.spamN;$("oKeys").textContent=NK;$("sKeys").textContent=NK;saveOpts()}
+function refreshKeysUI(){refreshOpts();if(mode==="edit")$("eKeys").value=NK}
+function keysChanged(k){if(G.on)return;setKeys(k);refreshOpts()}
+$("oKeyM").onclick=$("sKeyM").onclick=()=>keysChanged(NK-1);$("oKeyP").onclick=$("sKeyP").onclick=()=>keysChanged(NK+1);
+$("eKeys").onchange=()=>{setKeys(+$("eKeys").value);$("eKeys").value=NK;refreshOpts();status("Keys: "+NK+" per side ("+NL+" columns).")};
+let optsFrom="menu";
+$("bPlay").onclick=()=>startGame(false);
+$("bDemo").onclick=()=>startGame(false,true);
+$("bEdit").onclick=()=>{ac();openEditor()};
+$("bOpts").onclick=()=>{optsFrom="menu";refreshOpts();show("opts")};
+$("pGset").onclick=()=>{optsFrom="pause";refreshOpts();show("opts")};
+$("oBack").onclick=()=>{
+  if(optsFrom==="pause"){G.bot=S.botplay||G.forceBot;if(G.bot)G.usedBot=true;show("pause")}else show("menu")};
+$("pauseBtn").onclick=()=>pauseGame();
+$("oSpm").onclick=()=>{S.spamIn=!S.spamIn;refreshOpts()};
+$("oSpnM").onclick=()=>{S.spamN=S.spamN>20?S.spamN-10:clamp(S.spamN-1,2,1000);refreshOpts()};
+$("oSpnP").onclick=()=>{S.spamN=S.spamN>=20?clamp(S.spamN+10,2,1000):S.spamN+1;refreshOpts()};
+$("oBot").onclick=()=>{S.botplay=!S.botplay;refreshOpts()};
+$("oLagM").onclick=()=>{S.botLag=clamp(S.botLag-10,0,150);refreshOpts()};
+$("oLagP").onclick=()=>{S.botLag=clamp(S.botLag+10,0,150);refreshOpts()};
+// scroll speed 1.0 to 20.0: steps of 0.1 up to 4, then 0.5. Hold the button to repeat.
+function holdBtn(id,fn){const b=$(id);let t1=0,t2=0;const stop=()=>{clearTimeout(t1);clearInterval(t2)};
+  b.onpointerdown=e=>{e.preventDefault();fn();stop();t1=setTimeout(()=>{t2=setInterval(fn,70)},400)};
+  b.onpointerup=b.onpointerleave=b.onpointercancel=stop;b.onclick=e=>e.preventDefault()}
+holdBtn("oSpdM",()=>{const st=S.speed>4.0001?.5:.1;S.speed=clamp(Math.round((S.speed-st)*10)/10,1,20);refreshOpts()});
+holdBtn("oSpdP",()=>{const st=S.speed>=4?.5:.1;S.speed=clamp(Math.round((S.speed+st)*10)/10,1,20);refreshOpts()});
+$("oDown").onclick=()=>{S.down=!S.down;refreshOpts()};
+function pauseGame(){if(!G.on||G.paused)return;G.paused=true;AC.suspend();touches.clear();G.keys.fill(false);G.press.fill(0);show("pause")}
+/* touch: screen split into 4 lane columns, multi-touch */
+const touches=new Map();
+const laneFromX=cx=>{const r=cv.getBoundingClientRect();return clamp(Math.floor((cx-r.left)/r.width*NK),0,NK-1)};
+cv.addEventListener("pointerdown",e=>{if(e.pointerType==="mouse"||mode!=="game"||!G.on||G.paused)return;e.preventDefault();const l=laneFromX(e.clientX);touches.set(e.pointerId,l);press(l)});
+const tUp=e=>{const l=touches.get(e.pointerId);if(l!==undefined){touches.delete(e.pointerId);release(l)}};
+cv.addEventListener("pointerup",tUp);cv.addEventListener("pointercancel",tUp);
+function resumeGame(){G.paused=false;AC.resume();show(null)}
+$("pResume").onclick=resumeGame;
+$("pRestart").onclick=()=>{AC.resume();startGame(G.fromEd,G.forceBot,G.custom)};
+$("pQuit").onclick=()=>{AC.resume();const fe=G.fromEd;G.on=false;if(fe)openEditor();else toMenu()};
+$("rBack").onclick=()=>{if(G.fromEd)openEditor();else toMenu()};
+
+/* ---------- custom songs: audio + json ---------- */
+const SONG={name:"",bpm:0,notes:null,inst:null,voices:null};
+const decodeFile=f=>f.arrayBuffer().then(b=>new Promise((ok,no)=>AC.decodeAudioData(b,ok,no)));
+function updSong(){$("sGo").disabled=!(SONG.inst&&SONG.notes)}
+// chart files are read straight into per-lane typed arrays (no list of note objects), so millions of notes load fast
+function finishLanes(B){
+  const T=[],L=[];let last=0,count=0;
+  for(let l=0;l<NL;l++){
+    const t=B.T[l],ln=B.L[l];let sorted=true;for(let i=1;i<t.length;i++)if(t[i]<t[i-1]){sorted=false;break}
+    let tt,ll;
+    if(sorted){tt=Float64Array.from(t);ll=Float64Array.from(ln)}
+    else{const idx=Uint32Array.from(t.keys()).sort((a,b)=>t[a]-t[b]);tt=Float64Array.from(idx,i=>t[i]);ll=Float64Array.from(idx,i=>ln[i])}
+    for(let i=0;i<tt.length;i++){const e=tt[i]+ll[i];if(e>last)last=e}
+    count+=tt.length;T.push(tt);L.push(ll);B.T[l]=B.L[l]=null;
+  }
+  if(!count)throw new Error("the chart has no notes");
+  return {T,L,last,count};
+}
+function parseSongJSON(j){
+  {const s0=j&&j.song&&typeof j.song==="object"?j.song:j,kk=Math.round(+(s0&&s0.keys)||+(j&&j.keys)||0);if(kk>=1&&kk<=32&&kk!==NK)setKeys(kk)}
+  const B={T:Array.from({length:NL},()=>[]),L:Array.from({length:NL},()=>[])};
+  const add=(l,t,len)=>{B.T[l].push(t);B.L[l].push(len)};
+  const s=j&&j.song&&typeof j.song==="object"?j.song:j;
+  if(s&&Array.isArray(s.notes)&&s.notes.some(x=>x&&Array.isArray(x.sectionNotes))){ // vanilla FNF / Psych Engine
+    for(const sec of s.notes){if(!sec||!Array.isArray(sec.sectionNotes))continue;const mh=!!sec.mustHitSection;
+      for(const n of sec.sectionNotes){const t=+n[0],d=n[1]|0;if(!(t>=0)||d<0||d>=NL)continue;
+        const player=mh?d<NK:d>=NK;let len=+n[2]||0;if(len<80)len=0;add((player?NK:0)+d%NK,t,len)}}
+    return {name:typeof s.song==="string"&&s.song?s.song:"Custom song",bpm:+s.bpm>0?+s.bpm:120,keys:NK,notes:finishLanes(B)};
+  }
+  if(j&&j.bpm>0&&(Array.isArray(j.notes)||Array.isArray(j.flat))){ // this engine's own format: notes [[step,lane,len]...] or flat [step,lane,len,step,lane,len...]
+    const m=j.ms?1:15000/j.bpm;
+    if(Array.isArray(j.flat)){const f=j.flat;for(let i=0;i+2<f.length;i+=3){const l=f[i+1]|0;if(l>=0&&l<NL)add(l,f[i]*m,f[i+2]*m)}}
+    else for(const n of j.notes){const l=n[1]|0;if(l>=0&&l<NL)add(l,n[0]*m,n[2]*m)}
+    return {name:String(j.name||"Custom song"),bpm:+j.bpm,keys:NK,notes:finishLanes(B)};
+  }
+  throw new Error("unknown chart format");
+}
+async function pickAudio(e,key,label){
+  const f=e.target.files[0];e.target.value="";if(!f)return;ac();
+  $(label).textContent="Reading "+f.name+"...";
+  try{SONG[key]=await decodeFile(f);$(label).textContent=`${f.name} (${SONG[key].duration.toFixed(1)}s)`}
+  catch(err){SONG[key]=null;$(label).textContent="Could not read this audio. iPhone/Safari can't always play .ogg, try .mp3 or .wav"}
+  updSong();
+}
+$("fInst").onchange=e=>pickAudio(e,"inst","lInst");
+$("fVox").onchange=e=>pickAudio(e,"voices","lVox");
+$("fJson").onchange=e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  $("lJson").textContent=`Reading ${f.name} (${(f.size/1048576).toFixed(1)} MB)...`;
+  f.text().then(t=>new Promise(r=>setTimeout(()=>r(t),30))).then(t=>{const c=parseSongJSON(JSON.parse(t));Object.assign(SONG,{name:c.name,bpm:c.bpm,notes:c.notes});$("lJson").textContent=`${f.name}: ${c.name}, ${c.notes.count.toLocaleString("en-US")} notes, ${Math.round(c.bpm)} BPM`})
+   .catch(err=>{SONG.notes=null;$("lJson").textContent="Could not read this chart file: "+(err&&err.message||err)}).then(updSong);
+};
+$("sInstB").onclick=()=>$("fInst").click();$("sVoxB").onclick=()=>$("fVox").click();$("sJsonB").onclick=()=>$("fJson").click();
+function stressSong(rate,secs,name){ // built directly as typed lanes: only the 4 player lanes, bot plays, no audio
+  const per=Math.round(rate*secs/NK),Z=new Float64Array(per),E0=()=>new Float64Array(0),T=[],L=[];
+  for(let q=0;q<NK;q++){T.push(E0());L.push(E0())}
+  for(let q=0;q<NK;q++){const a=new Float64Array(per);for(let i=0;i<per;i++)a[i]=2000+(i*NK+q)*1000/rate;T.push(a);L.push(Z)}
+  return {name,bpm:150,notes:{T,L,last:2000+per*NK*1000/rate,count:per*NK},inst:null,voices:null};
+}
+$("sStress").onclick=()=>startGame(false,true,stressSong(10000,20,"10K NPS Stress Test"));
+$("sStress1M").onclick=()=>startGame(false,true,stressSong(1000000,8,"1M NPS Stress Test (8M notes)"));
+$("bSongs").onclick=()=>show("songs");$("sBack").onclick=()=>show("menu");
+$("sGo").onclick=()=>{if(SONG.inst&&SONG.notes)startGame(false,false,{name:SONG.name,bpm:SONG.bpm,notes:SONG.notes,inst:SONG.inst,voices:SONG.voices})};
+
+/* ---------- characters (original designs, drawn with code) ---------- */
+const CHARS=[{id:"blob",name:"Blobby",col:"#4aa8ff"},{id:"robo",name:"Robo",col:"#9aa7b8"},{id:"ghost",name:"Ghosty",col:"#f2f2ff"},{id:"cat",name:"Whiskers",col:"#ffa94d"}];
+const CIMG=[null,null]; // custom images (opponent, player), not saved between visits
+// pose: 0 left, 1 down, 2 up, 3 right, 4 idle, 5 miss. Hand targets are in screen space: [leftX,leftY,rightX,rightY]
+const ARMS={0:[-140,-165,55,-85],1:[-45,-35,45,-35],2:[-50,-250,50,-250],3:[-55,-85,140,-165],4:[-72,-95,72,-95],5:[-35,-258,35,-258]};
+function cLine(c,x1,y1,x2,y2,w,col){c.lineCap="round";c.strokeStyle="#111";c.lineWidth=w+7;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();c.strokeStyle=col;c.lineWidth=w;c.stroke()}
+function cFace(c,cy,spread,pose,t,m,sq){
+  const px=(pose===0?-5:pose===3?5:0)*m,py=pose===2?-5:pose===1?5:0;
+  for(const sx of[-1,1]){
+    const ex=sx*spread;
+    if(pose===5){c.strokeStyle="#111";c.lineWidth=6;c.beginPath();c.moveTo(ex-10,cy-10);c.lineTo(ex+10,cy+10);c.moveTo(ex+10,cy-10);c.lineTo(ex-10,cy+10);c.stroke()}
+    else{c.fillStyle="#fff";c.strokeStyle="#111";c.lineWidth=4;c.beginPath();if(sq)c.rect(ex-13,cy-13,26,26);else c.arc(ex,cy,14,0,7);c.fill();c.stroke();
+      c.fillStyle="#111";c.beginPath();c.arc(ex+px,cy+py,6,0,7);c.fill()}
+  }
+  c.strokeStyle="#111";c.lineWidth=5;c.fillStyle="#3a0d1f";c.beginPath();
+  if(pose===5){c.moveTo(-22,cy+34);for(let i=0;i<=4;i++)c.lineTo(-22+i*11,cy+34+(i%2?7:-7));c.stroke()}
+  else if(pose===4){c.arc(0,cy+16,20,.2*Math.PI,.8*Math.PI);c.stroke()}
+  else{const o=9+Math.abs(Math.sin(t*18))*8;c.ellipse(0,cy+30,17,o,0,0,7);c.fill();c.stroke()}
+}
+function drawChar(c,id,x,fy,sz,pose,bop,mirror,t){
+  const ch=CHARS.find(q=>q.id===id)||CHARS[0],s=sz/320,m=mirror?-1:1,col=ch.col;
+  let ox=0,oy=0;if(pose===0)ox=-26;else if(pose===3)ox=26;else if(pose===2)oy=-16;else if(pose===1)oy=14;
+  if(id==="ghost")oy-=22+Math.sin(t*3)*8;else if(pose===4)oy+=Math.sin(t*3)*2;
+  c.save();c.translate(x+ox,fy+oy);c.scale(m*s*(1+bop*.03),s*(1-bop*.03-(pose===1?.06:0)));
+  const A=ARMS[pose],lh=[A[0]*m,A[1]],rh=[A[2]*m,A[3]],armW=id==="robo"?16:22;
+  c.lineJoin="round";c.strokeStyle="#111";c.lineWidth=6;c.fillStyle=col;
+  if(id==="blob"||id==="cat"){
+    if(id==="cat"){cLine(c,-m*50,-70,-m*115,-40+Math.sin(t*5)*10,16,col)} // tail
+    cLine(c,-26,-6,-26,-48,24,"#2c6fb0");cLine(c,26,-6,26,-48,24,"#2c6fb0");
+    if(id==="cat"){c.fillStyle=col}
+    c.beginPath();c.ellipse(0,-112,62,72,0,0,7);c.fill();c.stroke();
+    cLine(c,-48,-135,lh[0],lh[1],armW,col);cLine(c,48,-135,rh[0],rh[1],armW,col);
+    if(id==="cat"){for(const sx of[-1,1]){c.fillStyle=col;c.beginPath();c.moveTo(sx*62,-250);c.lineTo(sx*18,-272);c.lineTo(sx*52,-205);c.closePath();c.fill();c.stroke()}}
+    c.fillStyle=col;c.beginPath();c.arc(0,-215,68,0,7);c.fill();c.stroke();
+    cFace(c,-222,26,pose,t,m,false);
+    if(id==="cat"){c.strokeStyle="#111";c.lineWidth=3;for(const sx of[-1,1])for(const k of[-8,6]){c.beginPath();c.moveTo(sx*40,-190+k*.3);c.lineTo(sx*85,-190+k);c.stroke()}
+      c.fillStyle="#ff8fa3";c.beginPath();c.moveTo(-8,-203);c.lineTo(8,-203);c.lineTo(0,-193);c.closePath();c.fill()}
+  }else if(id==="robo"){
+    c.fillStyle="#6c7a8c";c.fillRect(-36,-52,22,50);c.strokeRect(-36,-52,22,50);c.fillRect(14,-52,22,50);c.strokeRect(14,-52,22,50);
+    c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(-58,-160,116,112,10):c.rect(-58,-160,116,112);c.fill();c.stroke();
+    cLine(c,-52,-140,lh[0],lh[1],armW,"#6c7a8c");cLine(c,52,-140,rh[0],rh[1],armW,"#6c7a8c");
+    cLine(c,0,-268,0,-300,6,"#111");c.fillStyle="#ff4d6d";c.beginPath();c.arc(0,-306,9+bop*3,0,7);c.fill();c.stroke();
+    c.fillStyle=col;c.beginPath();c.roundRect?c.roundRect(-66,-268,132,100,14):c.rect(-66,-268,132,100);c.fill();c.stroke();
+    cFace(c,-225,28,pose,t,m,true);
+    c.fillStyle="#222";c.fillRect(-26,-130,52,34);c.fillStyle="#7df9ff";c.fillRect(-20,-124,12+bop*20,8);
+  }else{ // ghost
+    c.fillStyle=col;c.beginPath();c.moveTo(-66,-30);c.lineTo(-66,-190);c.arc(0,-190,66,Math.PI,0);c.lineTo(66,-30);
+    c.quadraticCurveTo(44,0,22,-30);c.quadraticCurveTo(0,0,-22,-30);c.quadraticCurveTo(-44,0,-66,-30);c.closePath();c.fill();c.stroke();
+    cLine(c,-58,-150,lh[0],lh[1]+10,armW,col);cLine(c,58,-150,rh[0],rh[1]+10,armW,col);
+    cFace(c,-190,26,pose,t,m,false);
+  }
+  c.restore();
+}
+function drawImgChar(c,img,x,fy,sz,pose,bop,t){
+  const h=sz*1.05,w=img.width/img.height*h;
+  c.save();c.translate(x+(pose===0?-24:pose===3?24:0),fy+(pose===2?-14:pose===1?10:0));
+  c.rotate(pose===0?-.1:pose===3?.1:pose===5?.22*Math.sin(t*30):0);c.scale(1,1+bop*.03+(pose===2?.05:0)-(pose===1?.08:0));
+  c.drawImage(img,-w/2,-h,w,h);c.restore();
+}
+function drawSide(side,c,x,fy,sz,pose,bop,t){
+  if(CIMG[side])drawImgChar(c,CIMG[side],x,fy,sz,pose,bop,t);
+  else drawChar(c,side?S.pl:S.opp,x,fy,sz,pose,bop,side===1,t);
+}
+function charsPanelRefresh(){
+  $("cOn").textContent=S.charOn?"ON":"OFF";$("cA").textContent=Math.round(S.charAlpha*100)+"%";
+  $("oName").textContent=CIMG[0]?"My image":CHARS.find(q=>q.id===S.opp).name;$("pName").textContent=CIMG[1]?"My image":CHARS.find(q=>q.id===S.pl).name;saveOpts();
+}
+function cycleChar(side,d){const k=side?"pl":"opp";let i=CHARS.findIndex(q=>q.id===S[k]);i=(i+d+CHARS.length)%CHARS.length;S[k]=CHARS[i].id;CIMG[side]=null;charsPanelRefresh()}
+$("bChars").onclick=()=>{charsPanelRefresh();show("chars")};$("cBack").onclick=()=>show("menu");
+$("cOn").onclick=()=>{S.charOn=!S.charOn;charsPanelRefresh()};
+$("cAm").onclick=()=>{S.charAlpha=clamp(Math.round((S.charAlpha-.1)*10)/10,.1,1);charsPanelRefresh()};
+$("cAp").onclick=()=>{S.charAlpha=clamp(Math.round((S.charAlpha+.1)*10)/10,.1,1);charsPanelRefresh()};
+$("oPrev").onclick=()=>cycleChar(0,-1);$("oNext").onclick=()=>cycleChar(0,1);$("pPrev").onclick=()=>cycleChar(1,-1);$("pNext").onclick=()=>cycleChar(1,1);
+for(const side of[0,1]){
+  $(side?"pImg":"oImg").onclick=()=>$(side?"pImgF":"oImgF").click();
+  $(side?"pImgF":"oImgF").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+    try{CIMG[side]=await createImageBitmap(f);charsPanelRefresh()}catch(err){$("cMsg").textContent="Could not read that image"}};
+}
+function charsPreview(now){ // animated previews on the Characters screen
+  if($("chars").hidden)return;
+  const t=now/1000,pose=[4,0,1,2,3,5][Math.floor(t/.8)%6],bop=Math.max(0,1-(t*2%1)*3);
+  for(const side of[0,1]){const c=$(side?"cvP":"cvO").getContext("2d");c.clearRect(0,0,260,260);c.fillStyle="#0a0716";c.fillRect(0,0,260,260);drawSide(side,c,130,245,200,pose,bop,t)}
+}
+
+/* ---------- font changer ---------- */
+const FONT_DEF='"VCR OSD Mono","Courier New",Consolas,monospace';
+const FONT_SYS=["Courier New","Arial","Arial Black","Impact","Comic Sans MS","Georgia","Trebuchet MS","Verdana","Tahoma","Times New Roman"];
+const FONT_GF=["Press Start 2P","VT323","Silkscreen","Gelasio","Bangers","Lilita One","Luckiest Guy","Fredoka","Orbitron","Righteous","Permanent Marker"];
+function setFontStack(stack){FONT=stack;document.documentElement.style.setProperty("--f",stack);E.sig=""}
+function gfLoad(name){return new Promise((ok,no)=>{
+  const id="gf-"+name.replace(/\W/g,""),done=()=>document.fonts.load(`bold 20px "${name}"`).then(ok,no);
+  if(document.getElementById(id))return done();
+  const l=document.createElement("link");l.id=id;l.rel="stylesheet";l.href="https://fonts.googleapis.com/css2?family="+encodeURIComponent(name).replace(/%20/g,"+")+"&display=swap";
+  l.onload=done;l.onerror=()=>{l.remove();no(new Error("could not reach Google Fonts (offline?)"))};document.head.appendChild(l)})}
+async function applyFont(kind,name,quiet){
+  const msg=t=>{if(!quiet)$("fTxt").textContent=t};
+  try{
+    if(kind==="def"){setFontStack(FONT_DEF);msg("Default FNF font (VCR OSD Mono; needs the font installed or VCR.ttf next to the page, else a monospace font is used).")}
+    else if(kind==="sys"){setFontStack(`"${name}",sans-serif`);msg(`${name} (a font installed on this device; if it is missing a fallback is used).`)}
+    else if(kind==="gf"){msg("Loading "+name+"...");await gfLoad(name);setFontStack(`"${name}",sans-serif`);msg(name+" loaded.")}
+    S.font={k:kind,n:name||""};saveOpts();
+  }catch(err){msg("Could not load the font: "+(err&&err.message||err))}
+}
+{
+  const sel=$("fSel");const og=(label,items,kind)=>{const g2=document.createElement("optgroup");g2.label=label;for(const n of items){const o=document.createElement("option");o.value=kind+"|"+n;o.textContent=n;g2.appendChild(o)}sel.appendChild(g2)};
+  const o=document.createElement("option");o.value="def|";o.textContent="VCR OSD Mono (FNF default)";sel.appendChild(o);
+  og("This device",FONT_SYS,"sys");og("Google Fonts (needs internet)",FONT_GF,"gf");
+  const cur=S.font&&S.font.k&&S.font.k!=="file"?S.font.k+"|"+S.font.n:"def|";sel.value=cur;
+  if(S.font&&S.font.k&&S.font.k!=="def"&&S.font.k!=="file")applyFont(S.font.k,S.font.n,true);
+  sel.onchange=()=>{const[k,n]=sel.value.split("|");applyFont(k,n)};
+}
+$("fFileB").onclick=()=>$("fFile").click();
+$("fFile").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const fam="Custom"+Date.now(),ff=new FontFace(fam,await f.arrayBuffer());await ff.load();document.fonts.add(ff);
+    setFontStack(`"${fam}",sans-serif`);S.font={k:"file",n:f.name};saveOpts();$("fTxt").textContent=`Using ${f.name}. Not saved between visits, load it again next time.`}
+  catch(err){$("fTxt").textContent="Could not read that font file. Use .ttf, .otf, .woff or .woff2."}};
+$("fReset").onclick=()=>{$("fSel").value="def|";applyFont("def")};
+$("bFont").onclick=()=>show("fonts");$("fBack").onclick=()=>show("menu");
+
+/* ---------- noteskin changer: put the .png and the .xml (Sparrow atlas, like FNF's NOTE_assets) ---------- */
+const SKIN={on:false,strum:[null,null,null,null],press:[null,null,null,null],confirm:[null,null,null,null],hold:[null,null,null,null],holdEnd:[null,null,null,null],found:""};
+const SKIN_NOTE=["purple","blue","green","red"],SKIN_DIR=["left","down","up","right"];
+function defSpr(){SPR.forEach((c,l)=>{const x=c.getContext("2d");x.clearRect(0,0,112,112);arrow(x,56,56,96,l,COL[l],"#000",1)})}
+function parseSparrow(xml){
+  const frames=[],re=/<SubTexture\b([^>]*?)\/?>/gi;let m;
+  while((m=re.exec(xml))){
+    const a={},ar=/([\w:-]+)\s*=\s*["']([^"']*)["']/g;let q;while((q=ar.exec(m[1])))a[q[1]]=q[2];
+    if(!a.name||a.width===undefined)continue;
+    const w=+a.width,h=+a.height;
+    frames.push({name:a.name,x:+a.x||0,y:+a.y||0,w,h,fx:+a.frameX||0,fy:+a.frameY||0,fw:+a.frameWidth||w,fh:+a.frameHeight||h,rot:a.rotated==="true"});
+  }
+  return frames;
+}
+function applySkin(img,xml){
+  const frames=parseSparrow(xml);if(!frames.length)throw new Error("no SubTexture entries found in the xml");
+  const find=n=>{const re=new RegExp("^"+n.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\d*$","i");return frames.filter(f=>re.test(f.name)).sort((a,b)=>a.name<b.name?-1:1)[0]||null};
+  // scale so a note is 96px, the same as the default arrows
+  const n0=SKIN_NOTE.map(find).find(f=>f)||SKIN_DIR.map(d=>find("arrow"+d)).find(f=>f);
+  const k=n0?96/Math.max(n0.fw,n0.fh):96/157;
+  const cut=(f,S)=>{const c=document.createElement("canvas");c.width=c.height=S;const x=c.getContext("2d");
+    x.drawImage(img,f.x,f.y,f.w,f.h,S/2-f.fw*k/2-f.fx*k,S/2-f.fh*k/2-f.fy*k,f.w*k,f.h*k);return c};
+  const crop=f=>{const c=document.createElement("canvas");c.width=Math.max(1,Math.round(f.w*k));c.height=Math.max(1,Math.round(f.h*k));c.getContext("2d").drawImage(img,f.x,f.y,f.w,f.h,0,0,c.width,c.height);return c};
+  let cnt={note:0,strum:0,press:0,confirm:0,hold:0};
+  for(let l=0;l<4;l++){
+    const nf=find(SKIN_NOTE[l]);
+    if(nf){const x=SPR[l].getContext("2d");x.clearRect(0,0,112,112);x.drawImage(cut(nf,112),0,0);cnt.note++}
+    const d=SKIN_DIR[l],sf=find("arrow"+d.toUpperCase()),pf=find(d+" press"),cf=find(d+" confirm"),hf=find(SKIN_NOTE[l]+" hold piece"),ef=find(SKIN_NOTE[l]+" hold end");
+    SKIN.strum[l]=sf?cut(sf,160):null;SKIN.press[l]=pf?cut(pf,160):null;SKIN.confirm[l]=cf?cut(cf,160):null;
+    SKIN.hold[l]=hf?crop(hf):null;SKIN.holdEnd[l]=hf&&ef?crop(ef):null;
+    if(sf)cnt.strum++;if(pf)cnt.press++;if(cf)cnt.confirm++;if(hf)cnt.hold++;
+  }
+  if(!cnt.note&&!cnt.strum)throw new Error("none of the expected names were found (purple0000, arrowLEFT0000, left press0000, ...)");
+  SKIN.on=true;SKIN.found=`Found in the xml: notes ${cnt.note}/4, strums ${cnt.strum}/4, press ${cnt.press}/4, confirm ${cnt.confirm}/4, hold ${cnt.hold}/4. Missing parts use the default look.`;
+  return frames.length;
+}
+function resetSkin(){defSpr();for(const k of["strum","press","confirm","hold","holdEnd"])SKIN[k]=[null,null,null,null];SKIN.on=false;SKIN.found=""}
+function drawHold(l,x,top,h,dir,alpha){
+  const hp=SKIN.hold[l],he=SKIN.holdEnd[l],capH=he?he.height:0;
+  g.save();g.globalAlpha=alpha;g.beginPath();g.rect(x-Math.max(hp.width,he?he.width:0)/2-2,Math.max(top,-100),Math.max(hp.width,he?he.width:0)+4,Math.min(top+h,820)-Math.max(top,-100));g.clip();
+  const bt=dir>0?top:top+capH,bb=Math.min(dir>0?top+h-capH:top+h,820),st=Math.max(1,hp.height-1);
+  let y=bt;if(y<-100)y+=Math.floor((-100-y)/st)*st;
+  for(;y<bb;y+=st)g.drawImage(hp,x-hp.width/2,y);
+  if(he){if(dir>0)g.drawImage(he,x-he.width/2,top+h-capH);else{g.translate(0,top+capH);g.scale(1,-1);g.drawImage(he,x-he.width/2,0)}}
+  g.restore();
+}
+let skPng=null,skXml=null;
+function skinPreview(){
+  const c=$("skPrev").getContext("2d");c.clearRect(0,0,640,170);c.fillStyle="#0a0716";c.fillRect(0,0,640,170);
+  for(let l=0;l<4;l++){
+    c.drawImage(SPR[l],20+l*70,0,64,64);
+    const s=SKIN.strum[l];if(s)c.drawImage(s,20+l*70,56,64,64);
+    const f=SKIN.confirm[l];if(f)c.drawImage(f,340+l*70,56,64,64);
+    const p=SKIN.press[l];if(p)c.drawImage(p,340+l*70,0,64,64);
+    const hp=SKIN.hold[l];if(hp){c.drawImage(hp,300+l*0,0,0,0)}
+  }
+  c.fillStyle="#cfc0ee";c.font=`bold 13px ${FONT}`;c.textAlign="left";c.fillText("notes / strums",20,150);c.fillText("press (top) / confirm (bottom)",340,150);
+}
+async function skinTry(){
+  if(!skPng||!skXml)return;
+  try{const n=applySkin(skPng,skXml);$("skTxt").textContent=`Noteskin applied (${n} frames). ${SKIN.found}`;$("skTxt").style.color="#7dffa0"}
+  catch(e){$("skTxt").textContent="Could not use these files: "+(e&&e.message||e);$("skTxt").style.color="#ff8888"}
+  skinPreview();
+}
+$("skPngB").onclick=()=>$("skPngF").click();$("skXmlB").onclick=()=>$("skXmlF").click();
+$("skPngF").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{skPng=await createImageBitmap(f);$("skPngL").textContent=`${f.name} (${skPng.width}x${skPng.height})`}catch(err){skPng=null;$("skPngL").textContent="Could not read this image"}skinTry()};
+$("skXmlF").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{skXml=await f.text();$("skXmlL").textContent=`${f.name} (${parseSparrow(skXml).length} frames)`}catch(err){skXml=null;$("skXmlL").textContent="Could not read this file"}skinTry()};
+$("skReset").onclick=()=>{resetSkin();skPng=skXml=null;$("skPngL").textContent=$("skXmlL").textContent="Nothing chosen";$("skTxt").textContent="Default noteskin restored.";$("skTxt").style.color="#cfc0ee";skinPreview()};
+$("bSkin").onclick=()=>{show("skin");skinPreview()};$("skBack").onclick=()=>show("menu");
+
+/* ---------- render mode: offline video render (no lag, the game is stepped frame by frame) ---------- */
+const tick=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>{c.port1.close();r()};c.port2.postMessage(0)});
+let rnCancel=false,rnBlob=null,rnBusy=false,rnName="video";
+function rnSet(txt,pct){$("rnTxt").textContent=txt;if(pct!=null)$("rnBar").style.width=pct+"%"}
+async function saveFile(name,data){
+  if(window.AndroidSave){ // inside the Android app: stream the file into the Downloads folder in 3 MB pieces
+    const blob=data instanceof Blob?data:new Blob([data]);
+    if(!AndroidSave.begin(name))throw new Error("could not create the file in Downloads");
+    let ok=true;
+    try{for(let o=0;o<blob.size&&ok;o+=3145728){const u=new Uint8Array(await blob.slice(o,o+3145728).arrayBuffer());let bin="";
+      for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));ok=AndroidSave.chunk(btoa(bin))}}catch(e){ok=false}
+    if(!AndroidSave.end(ok)||!ok)throw new Error("saving failed");return true;
+  }
+  let dl=null;try{dl=window.claude&&claude.use?await claude.use("downloads"):null}catch(e){}
+  if(dl){await dl.save({filename:name,data});return true}
+  const a=document.createElement("a");a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return false;
+}
+async function renderVideo(){
+  if(rnBusy)return;
+  if(!window.VideoEncoder||!window.AudioEncoder||!window.AudioData||!window.OfflineAudioContext){rnSet("This browser cannot encode video (needs WebCodecs). Use current Chrome or Edge.",0);return}
+  if(!window.Mp4Muxer){rnSet("The video library did not load (no internet or blocked). Reload the page and try again.",0);return}
+  const src=$("rnSrc").value,H=+$("rnRes").value,W=Math.round(H*16/9/2)*2,fps=+$("rnFps").value;
+  let custom=null;
+  if(src==="song"){if(!(SONG.inst&&SONG.notes)){rnSet("Load a song first: Songs, then pick the .ogg and the .json.",0);return}
+    custom={name:SONG.name,bpm:SONG.bpm,notes:SONG.notes,inst:SONG.inst,voices:SONG.voices}}
+  else if(!edCount()){rnSet("The chart editor chart is empty.",0);return}
+  rnBusy=true;rnCancel=false;rnBlob=null;ac();
+  $("rnStart").hidden=true;$("rnCancel").hidden=false;$("rnSave").hidden=true;$("rnVid").hidden=true;$("rnPrev").hidden=false;$("rnBack").disabled=true;
+  const prevMode=mode;mode="render";
+  const t0=performance.now();
+  try{
+    startGame(false,true,custom,true);
+    const lead=60000/G.bpm*4,durMs=lead+G.lastEnd+2000,frames=Math.ceil(durMs/1000*fps),sr=AC.sampleRate;
+    rnName=(G.name||"video").replace(/[^\w\- ]+/g,"").trim()||"video";
+    // 1) audio, rendered offline (also not tied to real time)
+    rnSet("Rendering audio...",0);await tick();
+    const off=new OfflineAudioContext(2,Math.ceil(durMs/1000*sr),sr),realAC=AC,realM=M;
+    let abuf;
+    AC=off;M=off.createGain();M.gain.value=.9;M.connect(off.destination);
+    try{
+      if(custom){const mk=b=>{const s=off.createBufferSource();s.buffer=b;s.connect(M);s.start(lead/1000)};if(custom.inst)mk(custom.inst);if(custom.voices)mk(custom.voices)}
+      else{
+        const sm=stepMs()/1000;
+        for(let s=0;s<chart.steps;s++)backStep(s,lead/1000+s*sm);
+        for(let l=0;l<NL;l++){let last=-1;
+          for(const t of ED.t[l]){const tm=lead/1000+t*sm;if(tm-last>=.025){leadTone(l,tm);last=tm}}
+          for(const h of ED.h[l]){leadTone(l,lead/1000+h[0]*sm)}}
+      }
+      for(let i=0;i<4;i++)tone(i===3?880:440,i*lead/4000,.1,"square",.12);
+      abuf=await off.startRendering();
+    }finally{AC=realAC;M=realM}
+    // 2) encoders + muxer
+    const bitrate=H>=1080?12e6:H>=720?8e6:3e6;let vcfg=null;
+    for(const codec of["avc1.64002a","avc1.640028","avc1.4d0028","avc1.42001f"]){
+      const c={codec,width:W,height:H,bitrate,framerate:fps};
+      try{const r=await VideoEncoder.isConfigSupported(c);if(r.supported){vcfg=c;break}}catch(e){}
+    }
+    if(!vcfg)throw new Error("this browser has no H.264 encoder for "+W+"x"+H);
+    const acfg={codec:"mp4a.40.2",sampleRate:sr,numberOfChannels:2,bitrate:192000};
+    const as=await AudioEncoder.isConfigSupported(acfg);if(!as.supported)throw new Error("this browser has no AAC audio encoder");
+    const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:"avc",width:W,height:H},audio:{codec:"aac",numberOfChannels:2,sampleRate:sr},fastStart:"in-memory"});
+    let encErr=null;
+    const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m),error:e=>{encErr=e}});venc.configure(vcfg);
+    const aenc=new AudioEncoder({output:(c,m)=>muxer.addAudioChunk(c,m),error:e=>{encErr=e}});aenc.configure(acfg);
+    const ch0=abuf.getChannelData(0),ch1=abuf.numberOfChannels>1?abuf.getChannelData(1):ch0,N=abuf.length;
+    for(let i=0,k=0;i<N;i+=4800,k++){
+      const n=Math.min(4800,N-i),d=new Float32Array(n*2);d.set(ch0.subarray(i,i+n),0);d.set(ch1.subarray(i,i+n),n);
+      const ad=new AudioData({format:"f32-planar",sampleRate:sr,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i*1e6/sr),data:d});
+      aenc.encode(ad);ad.close();
+      while(aenc.encodeQueueSize>30)await tick();
+      if(k%100===0)await tick();
+    }
+    // 3) video: the game is stepped by exactly 1/fps per frame, so lag can never reach the video
+    cv.width=W;cv.height=H;const scale=H/720,pv=$("rnPrev").getContext("2d");
+    for(let f=0;f<frames;f++){
+      if(rnCancel)throw new Error("cancelled");
+      if(encErr)throw encErr;
+      G.virt=-lead+f*1000/fps;update(1/fps);
+      g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,1280,720);drawGame();g.setTransform(1,0,0,1,0,0);
+      const vf=new VideoFrame(cv,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});
+      venc.encode(vf,{keyFrame:f%(fps*2)===0});vf.close();
+      while(venc.encodeQueueSize>6)await tick();
+      if(f%6===0)pv.drawImage(cv,0,0,480,270);
+      if(f%12===0){const el=(performance.now()-t0)/1000,sp=(f+1)/Math.max(.001,el-0),eta=Math.max(0,(frames-f)/Math.max(sp,1));
+        rnSet(`Rendering frame ${f+1} of ${frames} (${(f/fps).toFixed(1)}s of ${(frames/fps).toFixed(1)}s), about ${Math.round(sp/fps*100)/100}x real time, ${Math.ceil(eta)}s left`,f/frames*100);await tick()}
+    }
+    rnSet("Finishing the file...",100);await tick();
+    await venc.flush();await aenc.flush();if(encErr)throw encErr;
+    muxer.finalize();
+    rnBlob=new Blob([muxer.target.buffer],{type:"video/mp4"});
+    $("rnVid").src=URL.createObjectURL(rnBlob);$("rnVid").hidden=false;$("rnPrev").hidden=true;$("rnSave").hidden=false;
+    rnSet(`Done: ${W}x${H}, ${fps} fps, ${(frames/fps).toFixed(1)}s, ${(rnBlob.size/1048576).toFixed(1)} MB, rendered in ${((performance.now()-t0)/1000).toFixed(1)}s.`,100);
+  }catch(err){
+    rnSet(err&&err.message==="cancelled"?"Render cancelled.":"Render failed: "+(err&&err.message||err),0);
+  }finally{
+    cv.width=1280;cv.height=720;g.setTransform(1,0,0,1,0,0);BGG=null;
+    G.render=false;G.virt=null;G.on=false;mode=prevMode==="render"?"menu":prevMode;
+    rnBusy=false;$("rnStart").hidden=false;$("rnCancel").hidden=true;$("rnBack").disabled=false;
+  }
+}
+$("bRender").onclick=()=>{$("rnSrc").querySelector('option[value="song"]').disabled=!(SONG.inst&&SONG.notes);if(!(SONG.inst&&SONG.notes))$("rnSrc").value="chart";
+  $("rnInfo").textContent=`Uses your Gameplay Settings: scroll speed ${S.speed.toFixed(1)}${S.down?", downscroll":""}, bot lag ${S.botLag} ms. The bot plays.`;show("render")};
+$("rnStart").onclick=renderVideo;$("rnCancel").onclick=()=>{rnCancel=true};
+$("rnBack").onclick=()=>show("menu");
+$("rnSave").onclick=async()=>{
+  if(!rnBlob)return;
+  try{const ok=await saveFile(rnName+".mp4",rnBlob);rnSet(ok?"Saved.":"Download started.",100)}
+  catch(e){rnSet(e&&e.code==="declined"?"Save cancelled.":"Could not save here: "+(e&&e.message||e)+". Right-click the video to save it.",100)}
+};
+
+/* ---------- input ---------- */
+addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT"){if(e.key==="Escape")e.target.blur();return}
+  if(mode==="game"&&G.on&&!G.paused){
+    if(e.code in KEYMAP){e.preventDefault();if(!e.repeat)press(KEYMAP[e.code]);return}
+    if(e.code==="Escape"){pauseGame();return}
+    if(e.code==="Digit6"){G.bot=!G.bot;if(G.bot)G.usedBot=true;return}
+    if(e.code==="Digit7"){G.on=false;openEditor();return}
+  }else if(mode==="game"&&G.paused&&e.code==="Escape"){resumeGame()}
+  else if(mode==="edit"){
+    if(e.code==="Space"){e.preventDefault();edPlay()}
+    else if(e.code==="Enter"){edStop();saveChart();startGame(true)}
+    else if(e.code==="Escape"){edStop();saveChart();toMenu()}
+    else if(!E.play){
+      if(e.code==="ArrowDown"){e.preventDefault();E.top=clamp(E.top+1,0,chart.steps-1)}
+      else if(e.code==="ArrowUp"){e.preventDefault();E.top=clamp(E.top-1,0,chart.steps-1)}
+      else if(e.code==="PageDown"){e.preventDefault();E.top=clamp(Math.floor(E.top/16)*16+16,0,chart.steps-1)}
+      else if(e.code==="PageUp"){e.preventDefault();E.top=clamp(Math.ceil(E.top/16)*16-16,0,chart.steps-1)}
+      else if(e.code==="Home")E.top=0;
+    }
+  }
+});
+addEventListener("keyup",e=>{if(mode==="game"&&e.code in KEYMAP)release(KEYMAP[e.code])});
+addEventListener("blur",()=>{if(mode==="game"&&G.on)pauseGame()});
+
+/* ---------- main loop ---------- */
+let last=performance.now(),FPSV=0,fpsN=0,fpsT=0;
+// RAM readout: "RAM: used / total". A web page cannot read the phone's real RAM, so:
+// used  = this page's JS heap (Chrome/Edge/Android Chrome) + the typed arrays the game and editor hold
+// total = the browser's device memory estimate (rounded, and capped at 8 GB by browsers); "?" where the browser hides it (Safari, Firefox)
+let RAMT="RAM: ...",RAMF=0,ramNext=0;
+const fmtMem=b=>b>=1073741824?(b/1073741824).toFixed(2)+" GB":Math.max(1,Math.round(b/1048576))+" MB";
+function ramUpdate(now){
+  if(now<ramNext)return;ramNext=now+500;
+  const seen=new Set();let tracked=0;
+  const add=a=>{if(a&&a.buffer&&!seen.has(a.buffer)){seen.add(a.buffer);tracked+=a.byteLength}};
+  if(G.T)for(let l=0;l<G.T.length;l++){add(G.T[l]);add(G.L[l]);add(G.St[l])}
+  for(let l=0;l<ED.t.length;l++)add(ED.t[l]);
+  for(const b of[SONG.inst,SONG.voices])if(b)tracked+=b.length*b.numberOfChannels*4;
+  const pm=typeof performance!=="undefined"&&performance.memory,used=(pm?pm.usedJSHeapSize:0)+tracked;
+  let tot=typeof navigator!=="undefined"&&navigator.deviceMemory?navigator.deviceMemory*1073741824:0;
+  if(window.AndroidMem){try{tot=+AndroidMem.get().split(",")[1]||tot}catch(e){}} // the Android app knows the real phone RAM
+  RAMT=`RAM: ${fmtMem(used)} / ${tot?fmtMem(tot):"?"}`;RAMF=tot?used/tot:0;
+}
+const ramCol=()=>RAMF>.8?"#ff5555":RAMF>.5?"#ffb347":"#7dffa0";
+function loop(now){
+  ramUpdate(now);charsPreview(now);
+  const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;fpsN++;fpsT+=raw;if(fpsT>=.5){FPSV=Math.round(fpsN/fpsT);fpsN=0;fpsT=0}
+  $("pauseBtn").hidden=!(mode==="game"&&G.on&&!G.paused);
+  g.clearRect(0,0,1280,720);
+  if(mode==="game"&&G.T){if(G.on&&!G.paused&&!G.ended)update(dt);drawGame()}
+  else if(mode!=="render"){bg(now/1000);if(mode==="menu"){const s=1+Math.sin(now/300)*.02;g.save();g.translate(640,360);g.scale(s,s);g.translate(-640,-360);g.restore()}}
+  if(mode==="edit")drawEd();
+  requestAnimationFrame(loop);
+}
+UIREADY=true;refreshOpts();show("menu");requestAnimationFrame(loop);
+</script>
+</body>
+</html>
